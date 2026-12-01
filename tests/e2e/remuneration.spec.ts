@@ -2,9 +2,11 @@
 // (J3 · étape 3.4), sur ordinateur et smartphone.
 //
 // Chaque test crée ses propres comptes fictifs et ses activités, par SQL, aux
-// heures de Paris. Taux FICTIFS du seed pour un Sapeur depuis le 01/07/2026 :
-// astreinte 2,00 €/h, intervention VSAV 11,00 €/h, garde 8,00 €/h ; la nature
-// « DEMO » n'a aucun taux.
+// heures de Paris. Tarif de base FICTIF du seed pour un Sapeur depuis le
+// 01/07/2026 : 12,00 €/h ; coefficients du règlement (D-041) : astreinte
+// 1,08 €/h, intervention tarif A 12,00 €/h, tarif B 24,00 €/h, manœuvre
+// (code D) 9,00 €/h ; la nature « DEMO » n'a pas de code de tarif (« taux
+// manquant »).
 
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
@@ -14,6 +16,7 @@ import {
   creerCompteAvecGrade,
   insererActivite,
   jourDuMois,
+  jourOrdinaireDuMois,
   nettoyerReferentiel,
   requeteSql,
   seConnecter,
@@ -56,25 +59,26 @@ test('a) semaine : total, détail par catégorie et par nature, activités avec 
   const compte = await compteSapeur()
   await insererActivite(compte, 'AST', '2026-11-10', '18:00', '2026-11-11', '08:00')
   await insererActivite(compte, 'VSAV', '2026-11-10', '23:00', '2026-11-11', '00:30')
-  await insererActivite(compte, 'GAR', '2026-11-12', '08:00', '2026-11-12', '10:00')
+  await insererActivite(compte, 'MAN', '2026-11-12', '08:00', '2026-11-12', '10:00')
   await insererActivite(compte, 'DEMO', '2026-11-13', '10:00', '2026-11-13', '11:00')
 
   await ouvrir(page, '/remuneration?vue=semaine&periode=2026-W46', compte)
 
-  // 12 h 30 nettes à 2,00 € + 1 h 30 à 11,00 € + 2 h à 8,00 € = 57,50 €.
+  // 12 h 30 nettes à 1,08 € + 1 h 30 de nuit (tarif B) à 24,00 € + 2 h à 9,00 €
+  // = 13,50 + 36,00 + 18,00 = 67,50 €.
   const bloc = total(page)
-  const detail = bloc.getByRole('button', { name: /^Total 57,50 €$/ })
+  const detail = bloc.getByRole('button', { name: /^Total 67,50 €$/ })
   await detail.click()
-  await expect(bloc.getByRole('button', { name: /^Astreintes 25,00 €$/ })).toBeVisible()
-  await expect(bloc.getByRole('button', { name: /^Autres activités 16,00 €$/ })).toBeVisible()
-  await bloc.getByRole('button', { name: /^Interventions 16,50 €$/ }).click()
-  await expect(bloc).toContainText('Intervention VSAV · 1 activité16,50 €')
+  await expect(bloc.getByRole('button', { name: /^Astreintes 13,50 €$/ })).toBeVisible()
+  await expect(bloc.getByRole('button', { name: /^Autres activités 18,00 €$/ })).toBeVisible()
+  await bloc.getByRole('button', { name: /^Interventions 36,00 €$/ }).click()
+  await expect(bloc).toContainText('Intervention VSAV · 1 activité36,00 €')
   await expect(bloc).toContainText('Montants indicatifs, calculés à partir du référentiel.')
   await expect(page.getByRole('alert')).toHaveText('1 activité non comptée : taux manquant (1)')
 
   const activites = page.getByRole('list', { name: 'Activités de la semaine' }).getByRole('link')
   await expect(activites).toHaveCount(4)
-  await expect(activites.filter({ hasText: 'Garde' })).toContainText('16,00 €')
+  await expect(activites.filter({ hasText: 'Manœuvre' })).toContainText('18,00 €')
   const sansTaux = activites.filter({ hasText: 'Réunion' })
   await expect(sansTaux).toContainText('—')
   await expect(sansTaux).toContainText('Taux manquant')
@@ -84,20 +88,21 @@ test('b) mois : écart avec le mois précédent, « — » si celui-ci vaut 0 �
   page,
 }) => {
   const compte = await compteSapeur()
-  await insererActivite(compte, 'GAR', '2026-10-15', '08:00', '2026-10-15', '10:00')
-  await insererActivite(compte, 'GAR', '2026-11-05', '08:00', '2026-11-05', '10:00')
-  await insererActivite(compte, 'GAR', '2026-11-06', '08:00', '2026-11-06', '09:00')
+  // Manœuvres (taux fixe, code D) : 9,00 €/h.
+  await insererActivite(compte, 'MAN', '2026-10-15', '08:00', '2026-10-15', '10:00')
+  await insererActivite(compte, 'MAN', '2026-11-05', '08:00', '2026-11-05', '10:00')
+  await insererActivite(compte, 'MAN', '2026-11-06', '08:00', '2026-11-06', '09:00')
 
   await ouvrir(page, '/remuneration?vue=mois&periode=2026-11', compte)
-  await expect(total(page)).toContainText('Total24,00 €')
-  await expect(total(page)).toContainText('+8,00 € (+50 %) par rapport à octobre')
+  await expect(total(page)).toContainText('Total27,00 €')
+  await expect(total(page)).toContainText('+9,00 € (+50 %) par rapport à octobre')
   const semaines = page.getByRole('list', { name: 'Semaines du mois' }).getByRole('listitem')
   await expect(semaines).toHaveCount(6)
-  await expect(semaines.filter({ hasText: 'Semaine 45' })).toContainText('24,00 €')
+  await expect(semaines.filter({ hasText: 'Semaine 45' })).toContainText('27,00 €')
 
   await page.getByRole('button', { name: 'Mois précédent' }).click()
   await expect(page).toHaveURL(/vue=mois&periode=2026-10$/)
-  await expect(total(page)).toContainText('+16,00 € (—) par rapport à septembre')
+  await expect(total(page)).toContainText('+18,00 € (—) par rapport à septembre')
 })
 
 test('c) astreinte à cheval sur deux mois : montant sur le mois de début, mention affichée', async ({
@@ -107,9 +112,9 @@ test('c) astreinte à cheval sur deux mois : montant sur le mois de début, ment
   await insererActivite(compte, 'AST', '2026-10-31', '18:00', '2026-11-01', '08:00')
   const mention = '1 astreinte à cheval : montant compté sur la période de début.'
 
-  // 14 h à 2,00 € : 28,00 €, comptés en octobre.
+  // 14 h à 1,08 € : 15,12 €, comptés en octobre.
   await ouvrir(page, '/remuneration?vue=mois&periode=2026-10', compte)
-  await expect(total(page)).toContainText('Total28,00 €')
+  await expect(total(page)).toContainText('Total15,12 €')
   await expect(page.getByText(mention)).toBeVisible()
 
   await page.getByRole('button', { name: 'Mois suivant' }).click()
@@ -137,11 +142,11 @@ test('d) historique : 12 derniers mois, année civile, graphique, toucher un moi
     'true',
   )
   await expect(lignes).toHaveCount(13)
-  await expect(page.getByRole('region', { name: 'Total de l’année' })).toContainText('28,00 €')
-  await expect(lignes.filter({ hasText: 'octobre 2026' })).toContainText('28,00 €')
+  await expect(page.getByRole('region', { name: 'Total de l’année' })).toContainText('15,12 €')
+  await expect(lignes.filter({ hasText: 'octobre 2026' })).toContainText('15,12 €')
   await page.getByRole('link', { name: 'octobre 2026' }).click()
   await expect(page).toHaveURL(/vue=mois&periode=2026-10$/)
-  await expect(total(page)).toContainText('Total28,00 €')
+  await expect(total(page)).toContainText('Total15,12 €')
 
   // Une année future : tous les mois sont vides.
   await page.goto('/remuneration?vue=historique&mode=annee&periode=2099')
@@ -150,19 +155,21 @@ test('d) historique : 12 derniers mois, année civile, graphique, toucher un moi
 
 test('e) le total du mois est égal à la rémunération totale de l’accueil', async ({ page }) => {
   const compte = await compteSapeur()
-  await insererActivite(compte, 'GAR', jourDuMois(14), '08:00', jourDuMois(14), '10:00')
-  await insererActivite(compte, 'VSAV', jourDuMois(15), '10:00', jourDuMois(15), '11:00')
+  // Manœuvre 2 h à 9,00 € + intervention de jour 1 h au tarif A = 30,00 €.
+  const jour = jourOrdinaireDuMois(15)
+  await insererActivite(compte, 'MAN', jourDuMois(14), '08:00', jourDuMois(14), '10:00')
+  await insererActivite(compte, 'VSAV', jour, '10:00', jour, '11:00')
 
   await page.goto('/accueil')
   await seConnecter(page, compte.email, compte.motDePasse)
   await expect(
-    page.getByRole('region', { name: 'Synthèse du mois' }).getByRole('button', { name: /^Rémunération 27,00 €$/ }),
+    page.getByRole('region', { name: 'Synthèse du mois' }).getByRole('button', { name: /^Rémunération 30,00 €$/ }),
   ).toBeVisible()
 
   const menu = page.getByRole('navigation', { name: 'Menu principal' })
   await menu.getByRole('link', { name: 'Rémunération' }).click()
   // Vue Mois par défaut, sur le mois en cours.
-  await expect(total(page)).toContainText('Total27,00 €')
+  await expect(total(page)).toContainText('Total30,00 €')
   await expect(menu.getByRole('link').nth(3)).toHaveText('Rémunération')
 })
 
@@ -218,13 +225,13 @@ test('f) administration : nature d’intervention, exclusion des deux cases, ind
   await page.getByRole('form', { name: 'Modifier la nature' }).getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByText('Nature modifiée', { exact: true })).toBeVisible()
 
-  // L'activité de l'utilisateur compte dans ses interventions (sans taux : en anomalie).
+  // L'activité de l'utilisateur compte dans ses interventions ; une nature
+  // d'intervention est payée aux tarifs des interventions (D-040, D-041) :
+  // elle n'est pas en anomalie.
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
   await page.goto('/accueil')
   await seConnecter(page, utilisateur.email, utilisateur.motDePasse)
   await expect(
-    page
-      .getByRole('region', { name: 'Synthèse du mois' })
-      .getByRole('button', { name: /^Interventions 1 \(dont 1 en anomalie\)$/ }),
+    page.getByRole('region', { name: 'Synthèse du mois' }).getByRole('button', { name: /^Interventions 1$/ }),
   ).toBeVisible()
 })

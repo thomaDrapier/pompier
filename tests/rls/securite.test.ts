@@ -1,7 +1,8 @@
 // Tests automatisés des règles de sécurité de la base (Row Level Security).
 // Cahier des charges, section 9 : « Deux utilisateurs ne peuvent jamais lire
 // les données l'un de l'autre » et « Un utilisateur non administrateur ne peut
-// modifier ni grade du référentiel, ni nature, ni taux ».
+// modifier ni grade du référentiel, ni nature, ni tarif de base, ni
+// coefficient » (D-041).
 //
 // Toutes les vérifications passent par l'API Supabase avec la clé PUBLIQUE et
 // un compte connecté (ou aucun), exactement comme l'application. Le rôle
@@ -31,11 +32,15 @@ let a: CompteTest
 let b: CompteTest
 let admin: CompteTest
 
-// Référentiel FICTIF (libellés « TEST », taux à 0 : aucun taux réel).
+// Référentiel FICTIF (libellés « TEST », tarif et coefficient à 0 : aucune
+// valeur réelle). Les coefficients sont communs à tous : ceux de ce fichier
+// portent des dates d'effet de 1901, qu'aucun autre test n'utilise.
 const suffixe = randomUUID().slice(0, 8)
 let gradeTest: string
 let natureTest: string
-let tauxTest: string
+let tarifTest: string
+let coefficientTest: string
+const coefficientsCrees: string[] = []
 // Lignes du référentiel créées par l'administrateur au cas f (à nettoyer).
 const gradesCrees: string[] = []
 const naturesCreees: string[] = []
@@ -67,12 +72,18 @@ beforeAll(async () => {
     [`TEST-${suffixe}`, `TEST ${suffixe}`],
   )
   natureTest = nature.rows[0].id
-  const taux = await base.query<{ id: string }>(
-    `insert into public.reference_rates (grade_id, activity_type_id, taux_horaire, date_effet)
-     values ($1, $2, 0, '2000-01-01') returning id`,
-    [gradeTest, natureTest],
+  const tarif = await base.query<{ id: string }>(
+    `insert into public.grade_base_rates (grade_id, montant_horaire, date_effet)
+     values ($1, 0, '2000-01-01') returning id`,
+    [gradeTest],
   )
-  tauxTest = taux.rows[0].id
+  tarifTest = tarif.rows[0].id
+  const coefficient = await base.query<{ id: string }>(
+    `insert into public.tarif_coefficients (code, coefficient, date_effet)
+     values ('D', 0, '1901-01-01') returning id`,
+  )
+  coefficientTest = coefficient.rows[0].id
+  coefficientsCrees.push(coefficientTest)
 
   // B crée sa propre activité par l'API.
   const { data, error } = await b.client
@@ -88,14 +99,14 @@ afterAll(async () => {
   if (!base) return
   // 1. Les comptes (cascade : profils, activités, historiques de grade).
   await supprimerComptes(base, [a?.id, b?.id, admin?.id].filter((id): id is string => !!id))
-  // 2. Le référentiel fictif : taux d'abord (clés étrangères en restrict).
+  // 2. Le référentiel fictif : tarifs de base d'abord (clés étrangères en
+  //    restrict), puis coefficients, natures et grades.
   const grades = [gradeTest, ...gradesCrees].filter(Boolean)
   const natures = [natureTest, ...naturesCreees].filter(Boolean)
-  await base.query(
-    `delete from public.reference_rates
-     where grade_id = any($1::uuid[]) or activity_type_id = any($2::uuid[])`,
-    [grades, natures],
-  )
+  await base.query(`delete from public.grade_base_rates where grade_id = any($1::uuid[])`, [grades])
+  await base.query(`delete from public.tarif_coefficients where id = any($1::uuid[])`, [
+    coefficientsCrees,
+  ])
   await base.query(`delete from public.activity_types where id = any($1::uuid[])`, [natures])
   await base.query(`delete from public.grades where id = any($1::uuid[])`, [grades])
   await base.end()
@@ -196,59 +207,76 @@ describe('b. Écriture au nom d’un autre utilisateur', () => {
 })
 
 describe('c. Référentiel en lecture seule pour un utilisateur', () => {
-  it('A lit les grades, les natures et les taux', async () => {
+  it('A lit les grades, les natures, les tarifs de base et les coefficients', async () => {
     const grades = await a.client.from('grades').select('id').eq('id', gradeTest)
     const natures = await a.client.from('activity_types').select('id').eq('id', natureTest)
-    const taux = await a.client.from('reference_rates').select('id').eq('id', tauxTest)
+    const tarifs = await a.client.from('grade_base_rates').select('id').eq('id', tarifTest)
+    const coefficients = await a.client.from('tarif_coefficients').select('id').eq('id', coefficientTest)
     expect(grades.data).toHaveLength(1)
     expect(natures.data).toHaveLength(1)
-    expect(taux.data).toHaveLength(1)
+    expect(tarifs.data).toHaveLength(1)
+    expect(coefficients.data).toHaveLength(1)
   })
 
-  it('A ne peut pas ajouter de grade, de nature ni de taux', async () => {
+  it('A ne peut ajouter ni grade, ni nature, ni tarif de base, ni coefficient', async () => {
     const grade = await a.client.from('grades').insert({ libelle: `TEST A ${suffixe}`, ordre: 1 })
     const nature = await a.client
       .from('activity_types')
       .insert({ code: `TEST-A-${suffixe}`, libelle: `TEST A ${suffixe}`, ordre: 1 })
-    const taux = await a.client.from('reference_rates').insert({
-      grade_id: gradeTest,
-      activity_type_id: natureTest,
-      taux_horaire: 0,
-      date_effet: '2001-01-01',
-    })
+    const tarif = await a.client
+      .from('grade_base_rates')
+      .insert({ grade_id: gradeTest, montant_horaire: 0, date_effet: '2001-01-01' })
+    const coefficient = await a.client
+      .from('tarif_coefficients')
+      .insert({ code: 'D', coefficient: 0, date_effet: '1901-01-02' })
     expect(grade.error?.code).toBe(REFUS_DROITS)
     expect(nature.error?.code).toBe(REFUS_DROITS)
-    expect(taux.error?.code).toBe(REFUS_DROITS)
+    expect(tarif.error?.code).toBe(REFUS_DROITS)
+    expect(coefficient.error?.code).toBe(REFUS_DROITS)
   })
 
-  it('A ne peut pas modifier un grade, une nature ni un taux', async () => {
+  it('A ne peut modifier ni grade, ni nature, ni tarif de base, ni coefficient', async () => {
     const grade = await a.client.from('grades').update({ ordre: 1 }).eq('id', gradeTest).select('id')
     const nature = await a.client
       .from('activity_types')
       .update({ est_astreinte: true })
       .eq('id', natureTest)
       .select('id')
-    const taux = await a.client
-      .from('reference_rates')
-      .update({ taux_horaire: 1 })
-      .eq('id', tauxTest)
+    const tarif = await a.client
+      .from('grade_base_rates')
+      .update({ montant_horaire: 1 })
+      .eq('id', tarifTest)
+      .select('id')
+    const coefficient = await a.client
+      .from('tarif_coefficients')
+      .update({ coefficient: 1 })
+      .eq('id', coefficientTest)
       .select('id')
     expect(grade.data).toEqual([])
     expect(nature.data).toEqual([])
-    expect(taux.data).toEqual([])
+    expect(tarif.data).toEqual([])
+    expect(coefficient.data).toEqual([])
     expect(await lireEnBase('grades', 'ordre', gradeTest)).toBe(9999)
     expect(await lireEnBase('activity_types', 'est_astreinte', natureTest)).toBe(false)
-    expect(await lireEnBase('reference_rates', 'taux_horaire', tauxTest)).toBe('0.00')
+    expect(await lireEnBase('grade_base_rates', 'montant_horaire', tarifTest)).toBe('0.00')
+    expect(await lireEnBase('tarif_coefficients', 'coefficient', coefficientTest)).toBe('0.0000')
   })
 
-  it('A ne peut pas supprimer un grade, une nature ni un taux', async () => {
-    const taux = await a.client.from('reference_rates').delete().eq('id', tauxTest).select('id')
+  it('A ne peut supprimer ni grade, ni nature, ni tarif de base, ni coefficient', async () => {
+    const tarif = await a.client.from('grade_base_rates').delete().eq('id', tarifTest).select('id')
+    const coefficient = await a.client
+      .from('tarif_coefficients')
+      .delete()
+      .eq('id', coefficientTest)
+      .select('id')
     const nature = await a.client.from('activity_types').delete().eq('id', natureTest).select('id')
     const grade = await a.client.from('grades').delete().eq('id', gradeTest).select('id')
-    expect(taux.data).toEqual([])
+    expect(tarif.data).toEqual([])
+    expect(coefficient.data).toEqual([])
     expect(nature.data).toEqual([])
     expect(grade.data).toEqual([])
-    expect(await lireEnBase('reference_rates', 'id', tauxTest)).toBe(tauxTest)
+    expect(await lireEnBase('grade_base_rates', 'id', tarifTest)).toBe(tarifTest)
+    expect(await lireEnBase('tarif_coefficients', 'id', coefficientTest)).toBe(coefficientTest)
     expect(await lireEnBase('activity_types', 'id', natureTest)).toBe(natureTest)
     expect(await lireEnBase('grades', 'id', gradeTest)).toBe(gradeTest)
   })
@@ -326,17 +354,28 @@ describe('f. Droits de l’administrateur', () => {
     expect(nature.error).toBeNull()
     naturesCreees.push(nature.data!.id)
 
-    const taux = await admin.client
-      .from('reference_rates')
-      .insert({
-        grade_id: grade.data!.id,
-        activity_type_id: nature.data!.id,
-        taux_horaire: 0,
-        date_effet: '2000-01-01',
-      })
+    const tarif = await admin.client
+      .from('grade_base_rates')
+      .insert({ grade_id: grade.data!.id, montant_horaire: 0, date_effet: '2000-01-01' })
       .select('id')
       .single()
-    expect(taux.error).toBeNull()
+    expect(tarif.error).toBeNull()
+
+    const coefficient = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'ASTREINTE', coefficient: 0, date_effet: '1901-01-01' })
+      .select('id')
+      .single()
+    expect(coefficient.error).toBeNull()
+    coefficientsCrees.push(coefficient.data!.id)
+
+    const correction = await admin.client
+      .from('tarif_coefficients')
+      .update({ coefficient: 0.09 })
+      .eq('id', coefficient.data!.id)
+      .select('coefficient')
+      .single()
+    expect(correction.data?.coefficient).toBe(0.09)
 
     const modification = await admin.client
       .from('activity_types')
@@ -346,11 +385,18 @@ describe('f. Droits de l’administrateur', () => {
     expect(modification.data).toHaveLength(1)
 
     const suppression = await admin.client
-      .from('reference_rates')
+      .from('grade_base_rates')
       .delete()
-      .eq('id', taux.data!.id)
+      .eq('id', tarif.data!.id)
       .select('id')
     expect(suppression.data).toHaveLength(1)
+
+    const suppressionCoefficient = await admin.client
+      .from('tarif_coefficients')
+      .delete()
+      .eq('id', coefficient.data!.id)
+      .select('id')
+    expect(suppressionCoefficient.data).toHaveLength(1)
   })
 
   it('l’administrateur ne voit pas les activités de A', async () => {
@@ -371,7 +417,8 @@ describe('g. Visiteur non connecté (D-009)', () => {
     'profiles',
     'grades',
     'activity_types',
-    'reference_rates',
+    'grade_base_rates',
+    'tarif_coefficients',
     'user_grade_history',
     'activities',
   ] as const
@@ -403,13 +450,17 @@ describe('h. Contraintes de la base', () => {
     expect(error?.code).toBe(VIOLATION_CHECK)
   })
 
-  it('un doublon (grade, nature, date d’effet) est refusé', async () => {
-    const { error } = await admin.client.from('reference_rates').insert({
-      grade_id: gradeTest,
-      activity_type_id: natureTest,
-      taux_horaire: 0,
-      date_effet: '2000-01-01',
-    })
+  it('un doublon de tarif de base (grade, date d’effet) est refusé', async () => {
+    const { error } = await admin.client
+      .from('grade_base_rates')
+      .insert({ grade_id: gradeTest, montant_horaire: 0, date_effet: '2000-01-01' })
+    expect(error?.code).toBe(VIOLATION_UNICITE)
+  })
+
+  it('un doublon de coefficient (code, date d’effet) est refusé', async () => {
+    const { error } = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'D', coefficient: 0, date_effet: '1901-01-01' })
     expect(error?.code).toBe(VIOLATION_UNICITE)
   })
 })

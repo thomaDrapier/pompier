@@ -1,26 +1,23 @@
 import { describe, expect, it } from 'vitest'
+import { tarifsTestDonnees } from '@/data/aides-test'
 import { calculerPeriode } from './calcul'
 import type {
   LigneActivite,
   LigneHistoriqueGrade,
   LigneNature,
-  LigneTaux,
 } from './conversions'
 import { enveloppeDeCalcul, estDansPeriode, lireActivitesPourCalcul } from './periode'
 import type { Periode, SourceActivites } from './periode'
 
-// Référentiel de test. Tous les taux sont fictifs.
+// Référentiel de test. Tous les tarifs sont fictifs (src/data/aides-test.ts).
 const natures: LigneNature[] = [
-  { id: 'astreinte', code: 'AST', libelle: 'Astreinte', est_astreinte: true, est_intervention: false, actif: true, ordre: 1 },
-  { id: 'intervention', code: 'INT', libelle: 'Intervention', est_astreinte: false, est_intervention: false, actif: true, ordre: 2 },
+  { id: 'astreinte', code: 'AST', libelle: 'Astreinte', est_astreinte: true, est_intervention: false, code_tarif: null, actif: true, ordre: 1 },
+  { id: 'intervention', code: 'INT', libelle: 'Intervention', est_astreinte: false, est_intervention: false, code_tarif: 'A', actif: true, ordre: 2 },
 ]
 const historique: LigneHistoriqueGrade[] = [
   { id: 'h1', user_id: 'u1', grade_id: 'sapeur', date_effet: '2025-01-01' },
 ]
-const taux: LigneTaux[] = [
-  { id: 't1', grade_id: 'sapeur', activity_type_id: 'astreinte', taux_horaire: 2, date_effet: '2025-01-01' },
-  { id: 't2', grade_id: 'sapeur', activity_type_id: 'intervention', taux_horaire: 12, date_effet: '2025-01-01' },
-]
+const taux = tarifsTestDonnees
 
 // Décembre 2026, heure de Paris (UTC+1 en hiver).
 const decembre: Periode = {

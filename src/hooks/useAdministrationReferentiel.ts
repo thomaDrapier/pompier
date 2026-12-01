@@ -3,36 +3,43 @@ import { cles } from '@/data/cles'
 import {
   changerActifGrade,
   changerActifNature,
-  corrigerTaux,
+  corrigerCoefficient,
+  corrigerTarifBase,
+  creerCoefficient,
   creerGrade,
   creerNature,
-  creerTaux,
+  creerTarifBase,
+  lireCoefficients,
   lireGrades,
-  lireHistoriqueTaux,
   lireNatures,
-  lireTauxDuGrade,
+  lireTarifsBase,
   modifierGrade,
   modifierNature,
   natureUtilisee,
+  supprimerCoefficient,
   supprimerGrade,
   supprimerNature,
-  supprimerTaux,
+  supprimerTarifBase,
 } from '@/data/requetes-referentiel'
 import type {
-  CorrectionTaux,
+  CorrectionCoefficient,
+  CorrectionTarifBase,
+  SaisieCoefficient,
   SaisieGrade,
   SaisieNature,
-  SaisieTaux,
+  SaisieTarifBase,
 } from '@/data/requetes-referentiel'
 import { invaliderReferentielEtCalculs } from '@/hooks/invalidation'
 
 // Lectures et écritures de l'administration du référentiel : grades, natures
-// et grille de taux (spécifications des écrans v1.2, section 6).
+// (spécifications des écrans v1.2, section 6), tarifs de base et coefficients
+// (D-041 ; écrans à spécifier en v1.4).
 //
 // Les écritures sont réservées à l'administrateur (RLS). En cas de refus par
 // la base, `error` est une erreur typée de src/data/erreurs.ts :
 // ErreurDoublon, ErreurDejaServi, ErreurAstreinteVerrouillee ou
-// ErreurTauxNegatif, sinon ErreurDonnees.
+// ErreurValeurNegative, ErreurCodeTarifInvalide ou ErreurCodeTarifInterdit,
+// sinon ErreurDonnees.
 //
 // Après chaque écriture réussie, les lectures du référentiel ET celles des
 // calculs de période sont invalidées : les montants affichés peuvent changer.
@@ -114,38 +121,50 @@ export function useSupprimerNature() {
   return useEcritureReferentiel((id: string) => supprimerNature(id))
 }
 
-// ---- Taux -------------------------------------------------------------------
+// ---- Tarifs de base (D-041) ---------------------------------------------------
 
-/** Taux d'un grade, toutes natures confondues (grille de taux). */
-export function useTauxDuGrade(gradeId: string | undefined) {
-  return useQuery({
-    queryKey: cles.tauxDuGrade(gradeId),
-    queryFn: () => lireTauxDuGrade(gradeId as string),
-    enabled: gradeId !== undefined,
-  })
+/** Tarifs de base de tous les grades, par date d'effet croissante. */
+export function useTarifsBase() {
+  return useQuery({ queryKey: cles.tarifsBase, queryFn: lireTarifsBase })
 }
 
-/** Historique des taux d'un couple grade × nature, du plus récent au plus ancien. */
-export function useHistoriqueTaux(gradeId: string | undefined, natureId: string | undefined) {
-  return useQuery({
-    queryKey: cles.historiqueTaux(gradeId, natureId),
-    queryFn: () => lireHistoriqueTaux(gradeId as string, natureId as string),
-    enabled: gradeId !== undefined && natureId !== undefined,
-  })
-}
-
-/** « Nouveau taux » (D-019). */
-export function useCreerTaux() {
-  return useEcritureReferentiel((saisie: SaisieTaux) => creerTaux(saisie))
+/** « Nouvelle ligne » de tarif de base (D-019, D-041). */
+export function useCreerTarifBase() {
+  return useEcritureReferentiel((saisie: SaisieTarifBase) => creerTarifBase(saisie))
 }
 
 /** Correction d'une erreur de saisie (D-019). */
-export function useCorrigerTaux() {
-  return useEcritureReferentiel(({ id, correction }: { id: string; correction: CorrectionTaux }) =>
-    corrigerTaux(id, correction),
+export function useCorrigerTarifBase() {
+  return useEcritureReferentiel(
+    ({ id, correction }: { id: string; correction: CorrectionTarifBase }) =>
+      corrigerTarifBase(id, correction),
   )
 }
 
-export function useSupprimerTaux() {
-  return useEcritureReferentiel((id: string) => supprimerTaux(id))
+export function useSupprimerTarifBase() {
+  return useEcritureReferentiel((id: string) => supprimerTarifBase(id))
+}
+
+// ---- Coefficients (D-041) -----------------------------------------------------
+
+/** Coefficients de tous les codes de tarif, par date d'effet croissante. */
+export function useCoefficients() {
+  return useQuery({ queryKey: cles.coefficients, queryFn: lireCoefficients })
+}
+
+/** « Nouvelle ligne » de coefficient (D-019, D-041). */
+export function useCreerCoefficient() {
+  return useEcritureReferentiel((saisie: SaisieCoefficient) => creerCoefficient(saisie))
+}
+
+/** Correction d'une erreur de saisie (D-019). */
+export function useCorrigerCoefficient() {
+  return useEcritureReferentiel(
+    ({ id, correction }: { id: string; correction: CorrectionCoefficient }) =>
+      corrigerCoefficient(id, correction),
+  )
+}
+
+export function useSupprimerCoefficient() {
+  return useEcritureReferentiel((id: string) => supprimerCoefficient(id))
 }

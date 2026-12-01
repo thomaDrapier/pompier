@@ -19,7 +19,7 @@ import { instantParis } from '@/lib/temps'
 const natures: NaturePourControle[] = [
   { id: 'astreinte', libelle: 'Astreinte', estAstreinte: true },
   { id: 'intervention', libelle: 'Intervention', estAstreinte: false },
-  { id: 'garde', libelle: 'Garde', estAstreinte: false },
+  { id: 'manoeuvre', libelle: 'Manœuvre', estAstreinte: false },
 ]
 
 function paris(texte: string): Date {
@@ -219,13 +219,13 @@ describe('verifierConflits', () => {
       const resultat = verifierConflits(
         saisie('intervention', '2026-06-26 08:30', '2026-06-26 09:30'),
         natures,
-        [voisine('g1', 'garde', '2026-06-26 08:00', '2026-06-26 12:00')],
+        [voisine('g1', 'manoeuvre', '2026-06-26 08:00', '2026-06-26 12:00')],
         null,
       )
 
       expect(resultat).toEqual({
         bloquant: null,
-        avertissements: ['Cette activité chevauche Garde, ven. 26/06/2026 08:00 – 12:00.'],
+        avertissements: ['Cette activité chevauche Manœuvre, ven. 26/06/2026 08:00 – 12:00.'],
       })
     })
 
@@ -233,12 +233,12 @@ describe('verifierConflits', () => {
       const resultat = verifierConflits(
         saisie('intervention', '2026-06-26 08:00', '2026-06-26 08:45'),
         natures,
-        [voisine('g1', 'garde', '2026-06-26 08:00', '2026-06-26 08:45')],
+        [voisine('g1', 'manoeuvre', '2026-06-26 08:00', '2026-06-26 08:45')],
         null,
       )
 
       expect(resultat.avertissements).toEqual([
-        'Cette activité chevauche Garde, ven. 26/06/2026 08:00 – 08:45.',
+        'Cette activité chevauche Manœuvre, ven. 26/06/2026 08:00 – 08:45.',
       ])
     })
 
@@ -247,7 +247,7 @@ describe('verifierConflits', () => {
         saisie('intervention', '2026-06-26 08:00', '2026-06-26 18:00'),
         natures,
         [
-          voisine('g2', 'garde', '2026-06-26 14:00', '2026-06-26 16:00'),
+          voisine('g2', 'manoeuvre', '2026-06-26 14:00', '2026-06-26 16:00'),
           voisine('i1', 'intervention', '2026-06-26 09:00', '2026-06-26 10:00'),
         ],
         null,
@@ -264,14 +264,14 @@ describe('verifierConflits', () => {
         natures,
         [
           voisine('i1', 'intervention', '2026-06-26 08:00', '2026-06-26 09:00'),
-          voisine('g1', 'garde', '2026-06-26 08:30', '2026-06-26 12:00'),
+          voisine('g1', 'manoeuvre', '2026-06-26 08:30', '2026-06-26 12:00'),
         ],
         null,
       )
 
       expect(resultat.avertissements).toEqual([
         MESSAGE_DOUBLON,
-        'Cette activité chevauche Garde, ven. 26/06/2026 08:30 – 12:00.',
+        'Cette activité chevauche Manœuvre, ven. 26/06/2026 08:30 – 12:00.',
       ])
     })
 
@@ -280,7 +280,7 @@ describe('verifierConflits', () => {
         saisie('intervention', '2026-06-26 09:00', '2026-06-26 10:00'),
         natures,
         [
-          voisine('g1', 'garde', '2026-06-26 08:00', '2026-06-26 09:00'),
+          voisine('g1', 'manoeuvre', '2026-06-26 08:00', '2026-06-26 09:00'),
           voisine('moi', 'intervention', '2026-06-26 09:00', '2026-06-26 10:00'),
         ],
         'moi',

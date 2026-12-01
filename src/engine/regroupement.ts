@@ -19,6 +19,7 @@
 //
 // Unités : minutes et centimes entiers (D-012). Module pur.
 
+import { ajouterParCodeTarif } from './codes-tarif'
 import { duree, intersection } from './intervalles'
 import type { Plage } from './intervalles'
 import { periodeMois } from './periodes'
@@ -29,6 +30,7 @@ import type {
   DureesAstreinte,
   Nature,
   StatutActivite,
+  TotalCodeTarif,
 } from './types'
 
 const MS_PAR_MINUTE = 60_000
@@ -77,6 +79,8 @@ export interface TotauxPeriode {
   montants: {
     totalCentimes: number
     parCategorie: Record<Categorie, MontantCategorie>
+    /** Détail par code de tarif (A, B, C, D, ASTREINTE), dans cet ordre (D-040). */
+    parCodeTarif: TotalCodeTarif[]
   }
   /**
    * Durées d'astreinte de la période : part des astreintes qui s'y déroule
@@ -112,6 +116,7 @@ function totauxVides(periode: PeriodeNommee): TotauxPeriode {
     montants: {
       totalCentimes: 0,
       parCategorie: { astreinte: categorie(), intervention: categorie(), autre: categorie() },
+      parCodeTarif: [],
     },
     astreintes: { dureeDeclareeMin: 0, dureeDeduiteMin: 0, dureeNetteMin: 0, parNature: [] },
     interventions: { nombre: 0, enAnomalie: 0, parNature: [] },
@@ -224,6 +229,7 @@ export function totaliserPeriode(
     }))
     detail.montantCentimes += montant
     detail.nombre += 1
+    ajouterParCodeTarif(totaux.montants.parCodeTarif, resultat)
   }
 
   // Détails « par nature » dans l'ordre du référentiel.

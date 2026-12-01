@@ -10,16 +10,8 @@ import {
   MessageReussite,
   Section,
 } from '@/components/communs'
-import {
-  avecStatut,
-  dateParis,
-  gradeALaDate,
-  tauxCouple,
-  texteProchainTaux,
-  texteTauxEnVigueur,
-} from '@/data/affichage-referentiel'
+import { avecStatut, dateParis, gradeALaDate } from '@/data/affichage-referentiel'
 import type { LigneGrade, LigneHistoriqueGrade } from '@/data/conversions'
-import type { Referentiel } from '@/data/requetes'
 import type { SaisieHistoriqueGrade } from '@/data/requetes-referentiel'
 import { useAuth } from '@/features/auth/useAuth'
 import { envoyerLienReinitialisation } from '@/features/auth/reinitialisation'
@@ -45,10 +37,12 @@ import { formaterJour } from '@/lib/formats'
 import { MESSAGES_COMMUNS } from '@/lib/messages'
 
 // Paramètres — /parametres (spécifications des écrans v1.2, section 5) :
-// grade et historique de grades de l'utilisateur (D-017), taux de son grade
-// en lecture seule, compte.
+// grade et historique de grades de l'utilisateur (D-017), compte. La section
+// « Taux de mon grade » est provisoirement neutralisée (D-041) : sa refonte
+// (tarif de base de son grade et coefficients) suivra les spécifications des
+// écrans v1.4.
 //
-// Le grade actuel, les statuts et les taux viennent du moteur de calcul
+// Le grade actuel et les statuts viennent du moteur de calcul
 // (src/data/affichage-referentiel.ts). Après chaque écriture de l'historique,
 // le référentiel, l'historique et les activités sont relus (D-029) : les
 // montants de la liste des activités se recalculent.
@@ -81,11 +75,7 @@ export function ParametresScreen() {
             gradeActuel={gradeActuel}
             aujourdhui={aujourdhui}
           />
-          <TauxDeMonGrade
-            referentiel={donnees.referentiel}
-            gradeActuel={gradeActuel}
-            aujourdhui={aujourdhui}
-          />
+          <TauxDeMonGrade />
         </>
       )}
 
@@ -394,43 +384,14 @@ function FormulaireGrade({
   )
 }
 
-/** 5.2 Taux de mon grade : lecture seule, une ligne par nature active. */
-function TauxDeMonGrade({
-  referentiel,
-  gradeActuel,
-  aujourdhui,
-}: {
-  referentiel: Referentiel
-  gradeActuel: LigneHistoriqueGrade | null
-  aujourdhui: string
-}) {
+/**
+ * 5.2 Taux de mon grade : provisoire, jusqu'aux spécifications des écrans
+ * v1.4 (D-041). Le reste de l'écran fonctionne normalement.
+ */
+function TauxDeMonGrade() {
   return (
     <Section titre="Taux de mon grade">
-      {gradeActuel === null ? (
-        <p className="text-muted-foreground">{MESSAGES_PARAMETRES.renseignezGrade}</p>
-      ) : (
-        <ul aria-label="Taux de mon grade" className="flex flex-col gap-2">
-          {referentiel.natures
-            .filter((nature) => nature.actif)
-            .map((nature) => {
-              const { enVigueur, prochain } = tauxCouple(
-                referentiel.taux,
-                gradeActuel.grade_id,
-                nature.id,
-                aujourdhui,
-              )
-              return (
-                <li key={nature.id} className="flex flex-col gap-1 rounded-md border p-3 text-sm">
-                  <span className="font-medium">{nature.libelle}</span>
-                  <span>{enVigueur ? texteTauxEnVigueur(enVigueur) : 'Aucun taux'}</span>
-                  {prochain && (
-                    <span className="text-muted-foreground">{texteProchainTaux(prochain)}</span>
-                  )}
-                </li>
-              )
-            })}
-        </ul>
-      )}
+      <p className="text-muted-foreground">{MESSAGES_COMMUNS.ecranEnRefonte}</p>
     </Section>
   )
 }

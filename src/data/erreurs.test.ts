@@ -6,7 +6,9 @@ import {
   ErreurDejaServi,
   ErreurDonnees,
   ErreurDoublon,
-  ErreurTauxNegatif,
+  ErreurCodeTarifInterdit,
+  ErreurCodeTarifInvalide,
+  ErreurValeurNegative,
   nomContrainte,
   traduireErreur,
   traduireErreurSuppression,
@@ -53,15 +55,20 @@ function unicite(contrainte: string) {
   }
 }
 
-describe('traduireErreur : doublons (D-023, D-024, D-026, D-028)', () => {
+describe('traduireErreur : doublons (D-023, D-024, D-026, D-028, D-041)', () => {
   it.each([
     ['grades_libelle_unique_ci', 'libelle_grade', 'Un grade porte déjà ce libellé.'],
     ['activity_types_libelle_unique_ci', 'libelle_nature', 'Une nature porte déjà ce libellé.'],
     ['activity_types_code_unique_ci', 'code_nature', 'Une nature porte déjà ce code.'],
     [
-      'reference_rates_grade_nature_date_unique',
-      'taux',
-      'Un taux existe déjà pour ce grade, cette nature et cette date d’effet.',
+      'grade_base_rates_grade_date_unique',
+      'tarif_base',
+      'Un tarif de base existe déjà pour ce grade et cette date d’effet.',
+    ],
+    [
+      'tarif_coefficients_code_date_unique',
+      'coefficient',
+      'Un coefficient existe déjà pour ce code et cette date d’effet.',
     ],
     ['user_grade_history_user_date_unique', 'date_effet_grade', 'Un grade est déjà enregistré à cette date.'],
   ])('reconnaît la contrainte %s comme le doublon « %s »', (contrainte, cas, message) => {
@@ -87,15 +94,42 @@ describe('traduireErreur : doublons (D-023, D-024, D-026, D-028)', () => {
   })
 })
 
-describe('traduireErreur : taux négatif (D-027)', () => {
-  it('reconnaît la contrainte check du taux au code ET au nom', () => {
-    const erreur = traduireErreur({
-      code: '23514',
-      message:
-        'new row for relation "reference_rates" violates check constraint "reference_rates_taux_positif_ou_nul"',
-    })
+function check(table: string, contrainte: string) {
+  return {
+    code: '23514',
+    message: `new row for relation "${table}" violates check constraint "${contrainte}"`,
+  }
+}
 
-    expect(erreur).toBeInstanceOf(ErreurTauxNegatif)
+describe('traduireErreur : valeur négative et code de tarif (D-027, D-041)', () => {
+  it.each([
+    ['grade_base_rates', 'grade_base_rates_montant_positif_ou_nul'],
+    ['tarif_coefficients', 'tarif_coefficients_coefficient_positif_ou_nul'],
+  ])('reconnaît la valeur négative de %s au code ET au nom', (table, contrainte) => {
+    const erreur = traduireErreur(check(table, contrainte))
+    expect(erreur).toBeInstanceOf(ErreurValeurNegative)
+    expect(erreur.message).toBe('La valeur doit être positive ou nulle.')
+  })
+
+  it.each([
+    ['tarif_coefficients', 'tarif_coefficients_code_valide'],
+    ['activity_types', 'activity_types_code_tarif_valide'],
+  ])('reconnaît le code de tarif invalide de %s', (table, contrainte) => {
+    const erreur = traduireErreur(check(table, contrainte))
+    expect(erreur).toBeInstanceOf(ErreurCodeTarifInvalide)
+    expect(erreur.message).toBe('Code de tarif invalide.')
+  })
+
+  it('reconnaît le code de tarif interdit pour une astreinte ou une intervention', () => {
+    const erreur = traduireErreur(check('activity_types', 'activity_types_code_tarif_mode'))
+    expect(erreur).toBeInstanceOf(ErreurCodeTarifInterdit)
+    expect(erreur.message).toBe('Une astreinte ou une intervention n’a pas de code de tarif.')
+  })
+
+  it('ne les reconnaît pas avec un autre code', () => {
+    expect(
+      traduireErreur({ code: '23505', message: 'constraint "grade_base_rates_montant_positif_ou_nul"' }),
+    ).toBeInstanceOf(ErreurDonnees)
   })
 
   it('ne reconnaît pas une autre contrainte check (fin > début)', () => {
@@ -133,9 +167,8 @@ describe('traduireErreurSuppression : élément déjà utilisé (D-018)', () => 
   }
 
   it.each([
-    ['reference_rates_grade_id_fkey', 'grades'],
+    ['grade_base_rates_grade_id_fkey', 'grades'],
     ['user_grade_history_grade_id_fkey', 'grades'],
-    ['reference_rates_activity_type_id_fkey', 'activity_types'],
     ['activities_activity_type_id_fkey', 'activity_types'],
   ])('reconnaît la clé étrangère %s', (contrainte, table) => {
     expect(traduireErreurSuppression(cleEtrangere(contrainte, table))).toBeInstanceOf(ErreurDejaServi)
@@ -150,7 +183,7 @@ describe('traduireErreurSuppression : élément déjà utilisé (D-018)', () => 
   it('traduireErreur seule ne transforme pas une violation de clé étrangère en « déjà servi »', () => {
     // À l'insertion, la même clé étrangère signale une référence inexistante.
     expect(
-      traduireErreur(cleEtrangere('reference_rates_grade_id_fkey', 'reference_rates')),
+      traduireErreur(cleEtrangere('grade_base_rates_grade_id_fkey', 'grade_base_rates')),
     ).toBeInstanceOf(ErreurDonnees)
   })
 

@@ -21,8 +21,12 @@ Documents de référence :
 - **Dates** : date-fns, fuseau Europe/Paris (changement d'heure géré et testé).
 - **Calculs** : moteur pur dans `src/engine/` (sans React ni Supabase), testé avec
   Vitest. Montants et durées nettes calculés à la lecture, jamais stockés.
-- **Référentiel unique** (`grades`, `activity_types`, `reference_rates`) : aucun taux
-  en dur ni personnalisé ; taux à date d'effet, modifiable par l'administrateur seul.
+- **Référentiel unique** (`grades`, `activity_types`, `grade_base_rates`,
+  `tarif_coefficients`) : aucun montant ni coefficient en dur ni personnalisé ;
+  tarifs de base par grade et coefficients par code de tarif, à date d'effet,
+  modifiables par l'administrateur seul (D-041). Règles de calcul du règlement
+  intérieur (D-040) : tarifs A, B, C des interventions, première heure due puis
+  quart d'heure commencé, astreinte au taux d'astreinte, natures à taux fixe.
 
 ## Installation locale
 
@@ -95,9 +99,7 @@ La troisième, `…_referentiel_j2.sql` (J2, étape 2.1), complète le référen
   | Libellé de grade unique, sans distinction de casse, archivés compris (D-024) | `grades_libelle_unique_ci` | `23505` |
   | Libellé de nature unique, sans distinction de casse (D-026) | `activity_types_libelle_unique_ci` | `23505` |
   | Code de nature unique, sans distinction de casse (D-023) | `activity_types_code_unique_ci` | `23505` |
-  | Un seul taux par (grade, nature, date d'effet) | `reference_rates_grade_nature_date_unique` | `23505` |
   | Une seule date d'effet par utilisateur dans l'historique de grades (D-028) | `user_grade_history_user_date_unique` | `23505` |
-  | Taux horaire positif ou nul (D-027) | `reference_rates_taux_positif_ou_nul` | `23514` |
 
   Les unicités insensibles à la casse sont des index uniques sur `lower(...)`. La
   suppression d'un grade ou d'une nature déjà utilisé est refusée par les clés
@@ -123,21 +125,48 @@ restitutions et reste modifiable à tout moment. La contrainte
 `activity_types_astreinte_ou_intervention` (code `23514`) interdit qu'une nature
 soit à la fois une astreinte et une intervention.
 
+La cinquième, `…_tarifs_reglement.sql` (J3, étape 3.6, D-040, D-041), remplace la
+grille de taux par grade et par nature :
+
+- **`grade_base_rates`** : tarif de base horaire par grade (euros, 2 décimales),
+  à date d'effet ; **`tarif_coefficients`** : coefficient par code de tarif (A, B,
+  C, D, ASTREINTE ; 4 décimales), à date d'effet. Lecture pour tout utilisateur
+  connecté, écriture par l'administrateur, aucun droit pour `anon` (D-009) ;
+- **`activity_types.code_tarif`** : code de tarif (A, B, C ou D) d'une nature à
+  taux fixe, nul pour une astreinte ou une intervention ;
+- suppression de `reference_rates` (données fictives seulement) ;
+- contraintes nommées :
+
+  | Règle | Nom | Code |
+  | --- | --- | --- |
+  | Un seul tarif de base par (grade, date d'effet) | `grade_base_rates_grade_date_unique` | `23505` |
+  | Un seul coefficient par (code, date d'effet) | `tarif_coefficients_code_date_unique` | `23505` |
+  | Tarif de base positif ou nul (D-027) | `grade_base_rates_montant_positif_ou_nul` | `23514` |
+  | Coefficient positif ou nul | `tarif_coefficients_coefficient_positif_ou_nul` | `23514` |
+  | Code de coefficient parmi A, B, C, D, ASTREINTE | `tarif_coefficients_code_valide` | `23514` |
+  | Code de tarif d'une nature parmi A, B, C, D | `activity_types_code_tarif_valide` | `23514` |
+  | Pas de code de tarif pour une astreinte ou une intervention | `activity_types_code_tarif_mode` | `23514` |
+
+  Un grade utilisé par un tarif de base ne peut pas être supprimé
+  (`grade_base_rates_grade_id_fkey`, `23503`, D-018).
+
 ### Données de test (seed)
 
 `supabase/seed.sql` est joué après les migrations par `npx supabase db reset`,
 **sur la base locale uniquement**. Il ne doit jamais être appliqué en production.
 Tout y est **fictif** :
 
-- 9 natures : Astreinte (seule astreinte) ; Intervention VSAV, Intervention FPT,
-  Intervention VRID (cochées « est une intervention », D-032) ; Garde, Manœuvre,
-  Formation, Administratif ; « Réunion (démo, sans taux) », volontairement sans
-  aucun taux, pour produire des « taux manquant » ;
+- 8 natures : Astreinte (seule astreinte) ; Intervention VSAV, Intervention FPT,
+  Intervention VRID (cochées « est une intervention », D-032) ; Manœuvre,
+  Formation, Administratif (taux fixe, code de tarif D) ; « Réunion (démo, sans
+  taux) », volontairement sans code de tarif, pour produire des « taux
+  manquant ». Aucune garde (D-042) ;
 - 3 grades : Sapeur, Caporal, Sergent ;
-- une grille de taux complète au 01/01/2025, puis de nouveaux taux d'astreinte et
-  d'intervention au 01/07/2026 ; les trois natures d'intervention ont des taux
-  identiques. **Ces taux sont inventés** (valeurs rondes) et ne correspondent à
-  aucun barème réel ;
+- des tarifs de base au 01/01/2025 (Sapeur 10,00 €/h, Caporal 11,00 €/h, Sergent
+  12,00 €/h), puis au 01/07/2026 (12,00, 13,00 et 14,00 €/h). **Ces tarifs sont
+  inventés** (valeurs rondes) et ne correspondent à aucun barème réel ;
+- les coefficients du règlement intérieur au 01/01/2025 : A = 1, B = 2, C = 1,5,
+  D = 0,75, ASTREINTE = 0,09 (D-041) ;
 - un compte de test, `demo@example.com` / `demo-spv-local`, avec un **jeu de
   démonstration** (ci-dessous) ;
 - un compte administrateur de test, `admin@example.com` / `admin-spv-local`
@@ -159,9 +188,11 @@ se rejoue sans erreur à toute date. Il contient :
 - chaque semaine : astreintes de nuit (mardi et jeudi, 18 h → 8 h), de week-end
   (samedi 8 h → dimanche 8 h, donc la nuit d'un changement d'heure si la période
   en contient un) et du dimanche 18 h au lundi 8 h (à cheval sur deux semaines) ;
-  interventions VSAV (les plus nombreuses), FPT et VRID, pendant et hors astreinte ;
-  garde ou formation, manœuvre, administratif ; une réunion sans taux toutes les
+  interventions VSAV (les plus nombreuses), FPT et VRID, pendant et hors astreinte,
+  de jour, de nuit et le dimanche, dont plusieurs de moins d'une heure ;
+  formation, manœuvre, administratif ; une réunion sans code de tarif toutes les
   trois semaines ;
+- une intervention de 45 min chaque jour férié fixe de la période (tarif C) ;
 - une astreinte à cheval sur deux mois (la nuit du dernier jour du mois M-2) ;
 - aucune astreinte en chevauchement : une astreinte n'est créée que si elle ne
   chevauche aucune astreinte déjà créée.

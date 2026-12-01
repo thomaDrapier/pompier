@@ -1,6 +1,6 @@
 // Parcours de l'administration (J2 · étape 2.2) : menu et garde d'accès,
-// Grades, Natures, Grille de taux, natures archivées dans la saisie ; sur
-// ordinateur et smartphone.
+// Grades, Natures, Grille de taux (neutralisée depuis l'étape 3.6, D-041),
+// natures archivées dans la saisie ; sur ordinateur et smartphone.
 //
 // Tests indépendants et parallélisables : chaque test crée ses propres comptes
 // et son propre référentiel FICTIF, dont les libellés et les codes portent un
@@ -14,8 +14,6 @@ import type { CompteTest } from '../helpers/comptes.ts'
 import {
   creerCompteAdmin,
   creerCompteAvecGrade,
-  dateDuJourParis,
-  jourFrancais,
   nettoyerReferentiel,
   requeteSql,
   seConnecter,
@@ -255,85 +253,24 @@ test('d) natures : ajout, doublon de code refusé, « Est une astreinte » gris�
   await expect(page.getByText('Nature modifiée', { exact: true })).toBeVisible()
 })
 
-test('e) grille de taux : nouveau taux passé ou futur, correction, suppression, doublon', async ({
+test('e) grille de taux : onglet provisoirement neutralisé (D-041, spécifications v1.4 à venir)', async ({
   page,
 }) => {
   const admin = await nouvelAdmin()
-  const gradeId = await insererGrade(`E2E Grille ${suffixe}`)
-  const natureLibelle = `E2E Taux ${suffixe}`
-  await insererNature(natureLibelle, `E2E-T-${suffixe}`)
-  const aujourdhui = dateDuJourParis()
-  const futur = `${Number(aujourdhui.slice(0, 4)) + 1}-01-01`
+  await ouvrir(page, '/admin/taux', admin)
 
-  await ouvrir(page, `/admin/taux?grade=${gradeId}`, admin)
-  await expect(page.getByLabel('Grade')).toHaveValue(gradeId)
-  const ligneGrille = ligne(page, 'Taux par nature', natureLibelle)
-  await expect(ligneGrille).toContainText('Aucun taux')
-  await ligneGrille.getByRole('link').click()
-  await expect(page.getByRole('heading', { name: `E2E Grille ${suffixe} · ${natureLibelle}` })).toBeVisible()
-
-  // Nouveau taux à la date du jour : date passée, confirmation (D-020).
-  await page.getByRole('button', { name: 'Nouveau taux' }).click()
-  let formulaire = page.getByRole('form', { name: 'Nouveau taux' })
-  await formulaire.getByLabel('Taux (€/h)').fill('12,5')
-  await formulaire.getByLabel('Date d’effet').fill(aujourdhui)
-  await formulaire.getByRole('button', { name: 'Enregistrer' }).click()
-  const confirmation = page.getByRole('alertdialog')
-  await expect(confirmation).toContainText(
-    `Cette date d’effet est passée : les montants des activités à partir du ${jourFrancais(aujourdhui)} seront recalculés.`,
+  const onglets = page.getByRole('navigation', { name: 'Rubriques de l’administration' })
+  await expect(onglets.getByRole('link', { name: 'Grille de taux' })).toHaveAttribute(
+    'aria-current',
+    'page',
   )
-  await confirmation.getByRole('button', { name: 'Confirmer' }).click()
-  await expect(page.getByText('Taux ajouté', { exact: true })).toBeVisible()
-  await expect(ligne(page, 'Historique des taux', '12,50 €/h')).toContainText('En vigueur')
-
-  // Nouveau taux futur : pas de confirmation.
-  await page.getByRole('button', { name: 'Nouveau taux' }).click()
-  formulaire = page.getByRole('form', { name: 'Nouveau taux' })
-  await formulaire.getByLabel('Taux (€/h)').fill('13')
-  await formulaire.getByLabel('Date d’effet').fill(futur)
-  await formulaire.getByRole('button', { name: 'Enregistrer' }).click()
-  await expect(page.getByText('Taux ajouté', { exact: true })).toBeVisible()
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await expect(ligne(page, 'Historique des taux', '13,00 €/h')).toContainText('À venir')
-
-  // Doublon (grade, nature, date d'effet) refusé.
-  await page.getByRole('button', { name: 'Nouveau taux' }).click()
-  formulaire = page.getByRole('form', { name: 'Nouveau taux' })
-  await formulaire.getByLabel('Taux (€/h)').fill('14')
-  await formulaire.getByLabel('Date d’effet').fill(futur)
-  await formulaire.getByRole('button', { name: 'Enregistrer' }).click()
-  await expect(
-    formulaire.getByText('Un taux existe déjà pour ce grade, cette nature et cette date d’effet.'),
-  ).toBeVisible()
-  await formulaire.getByRole('button', { name: 'Annuler' }).click()
-
-  // Correction, avec confirmation (D-019).
-  await ligne(page, 'Historique des taux', '13,00 €/h').getByRole('button', { name: 'Corriger' }).click()
-  formulaire = page.getByRole('form', { name: 'Corriger le taux' })
-  await expect(formulaire.getByLabel('Taux (€/h)')).toHaveValue('13,00')
-  await formulaire.getByLabel('Taux (€/h)').fill('13,5')
-  await formulaire.getByRole('button', { name: 'Enregistrer' }).click()
-  await expect(page.getByRole('alertdialog')).toContainText(
-    'Cette correction modifie les montants des activités concernées.',
+  await expect(page.getByRole('region', { name: 'Grille de taux' })).toHaveText(
+    'Écran en cours de refonte.',
   )
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Confirmer' }).click()
-  await expect(page.getByText('Taux corrigé', { exact: true })).toBeVisible()
-  await expect(ligne(page, 'Historique des taux', '13,50 €/h')).toContainText('À venir')
-
-  // Suppression, avec confirmation.
-  await ligne(page, 'Historique des taux', '13,50 €/h').getByRole('button', { name: 'Supprimer' }).click()
-  await expect(page.getByRole('alertdialog')).toContainText(
-    'Les activités concernées reprendront le taux précédent, ou passeront en « taux manquant ».',
-  )
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Supprimer' }).click()
-  await expect(page.getByText('Taux supprimé', { exact: true })).toBeVisible()
-  await expect(ligne(page, 'Historique des taux', '13,50 €/h')).toHaveCount(0)
-
-  // Retour à la grille : le taux en vigueur s'affiche.
-  await page.getByRole('link', { name: 'Retour à la grille' }).click()
-  await expect(ligne(page, 'Taux par nature', natureLibelle)).toContainText(
-    `12,50 €/h depuis le ${jourFrancais(aujourdhui)}`,
-  )
+  // Les autres onglets restent utilisables.
+  await onglets.getByRole('link', { name: 'Grades' }).click()
+  await expect(page).toHaveURL(/\/admin\/grades$/)
+  await verifierSansDefilementHorizontal(page)
 })
 
 test('f) une nature archivée est absente de la création, conservée en modification', async ({

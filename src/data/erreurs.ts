@@ -36,28 +36,42 @@ export const CONTRAINTES_UNICITE = {
   libelle_nature: 'activity_types_libelle_unique_ci',
   /** D-023 */
   code_nature: 'activity_types_code_unique_ci',
-  /** Un seul taux par (grade, nature, date d'effet). */
-  taux: 'reference_rates_grade_nature_date_unique',
+  /** Un seul tarif de base par (grade, date d'effet) (D-041). */
+  tarif_base: 'grade_base_rates_grade_date_unique',
+  /** Un seul coefficient par (code, date d'effet) (D-041). */
+  coefficient: 'tarif_coefficients_code_date_unique',
   /** D-028 */
   date_effet_grade: 'user_grade_history_user_date_unique',
 } as const
 
 export type CasDoublon = keyof typeof CONTRAINTES_UNICITE
 
-/** Contrainte check du taux positif ou nul (D-027). */
-export const CONTRAINTE_TAUX_POSITIF = 'reference_rates_taux_positif_ou_nul'
+/** Contraintes check : tarif de base et coefficient positifs ou nuls (D-027, D-041). */
+export const CONTRAINTES_VALEUR_POSITIVE = [
+  'grade_base_rates_montant_positif_ou_nul',
+  'tarif_coefficients_coefficient_positif_ou_nul',
+] as const
+
+/** Contraintes check : code de tarif parmi les codes permis (D-041). */
+export const CONTRAINTES_CODE_TARIF_VALIDE = [
+  'tarif_coefficients_code_valide',
+  'activity_types_code_tarif_valide',
+] as const
+
+/** Contrainte check : une astreinte ou une intervention n'a pas de code de tarif (D-041). */
+export const CONTRAINTE_CODE_TARIF_MODE = 'activity_types_code_tarif_mode'
 
 /** Contrainte check : une nature n'est pas à la fois astreinte et intervention (D-032). */
 export const CONTRAINTE_ASTREINTE_OU_INTERVENTION = 'activity_types_astreinte_ou_intervention'
 
 /**
  * Clés étrangères qui empêchent de supprimer un grade ou une nature déjà
- * utilisé (D-018) : par un taux, un historique de grade ou une activité.
+ * utilisé (D-018) : par un tarif de base, un historique de grade ou une
+ * activité.
  */
 export const CLES_ETRANGERES_REFERENTIEL = [
-  'reference_rates_grade_id_fkey',
+  'grade_base_rates_grade_id_fkey',
   'user_grade_history_grade_id_fkey',
-  'reference_rates_activity_type_id_fkey',
   'activities_activity_type_id_fkey',
 ] as const
 
@@ -66,7 +80,8 @@ const MESSAGES_DOUBLON: Record<CasDoublon, string> = {
   libelle_grade: 'Un grade porte déjà ce libellé.',
   libelle_nature: 'Une nature porte déjà ce libellé.',
   code_nature: 'Une nature porte déjà ce code.',
-  taux: 'Un taux existe déjà pour ce grade, cette nature et cette date d’effet.',
+  tarif_base: 'Un tarif de base existe déjà pour ce grade et cette date d’effet.',
+  coefficient: 'Un coefficient existe déjà pour ce code et cette date d’effet.',
   date_effet_grade: 'Un grade est déjà enregistré à cette date.',
 }
 
@@ -81,7 +96,7 @@ export class ErreurChevauchementAstreintes extends Error {
   }
 }
 
-/** Erreur métier : la base a refusé un doublon (D-023, D-024, D-026, D-028, taux). */
+/** Erreur métier : la base a refusé un doublon (D-023, D-024, D-026, D-028, D-041). */
 export class ErreurDoublon extends Error {
   /** Ce qui est en double ; le message correspondant est dans `message`. */
   readonly cas: CasDoublon
@@ -95,7 +110,7 @@ export class ErreurDoublon extends Error {
 
 /**
  * Erreur métier : suppression refusée, car le grade ou la nature a déjà servi
- * (taux, historique de grade ou activité, D-018). Il faut l'archiver.
+ * (tarif de base, historique de grade ou activité, D-018). Il faut l'archiver.
  * Le message précis (« Ce grade a déjà servi… ») est choisi par l'écran.
  */
 export class ErreurDejaServi extends Error {
@@ -118,11 +133,27 @@ export class ErreurAstreinteVerrouillee extends Error {
   }
 }
 
-/** Erreur métier : un taux horaire négatif a été refusé (D-027). */
-export class ErreurTauxNegatif extends Error {
+/** Erreur métier : un tarif de base ou un coefficient négatif a été refusé (D-027, D-041). */
+export class ErreurValeurNegative extends Error {
   constructor() {
-    super('Le taux doit être positif ou nul.')
-    this.name = 'ErreurTauxNegatif'
+    super('La valeur doit être positive ou nulle.')
+    this.name = 'ErreurValeurNegative'
+  }
+}
+
+/** Erreur métier : code de tarif inconnu (A, B, C, D, ou ASTREINTE pour un coefficient, D-041). */
+export class ErreurCodeTarifInvalide extends Error {
+  constructor() {
+    super('Code de tarif invalide.')
+    this.name = 'ErreurCodeTarifInvalide'
+  }
+}
+
+/** Erreur métier : une astreinte ou une intervention ne peut pas avoir de code de tarif (D-041). */
+export class ErreurCodeTarifInterdit extends Error {
+  constructor() {
+    super('Une astreinte ou une intervention n’a pas de code de tarif.')
+    this.name = 'ErreurCodeTarifInterdit'
   }
 }
 
@@ -175,8 +206,9 @@ function casDoublon(contrainte: string | null): CasDoublon | null {
  * Traduit une erreur renvoyée par Supabase en erreur de l'application.
  * Le chevauchement d'astreintes et le verrou de « est une astreinte » sont
  * reconnus au code ET au message réunis : le code seul pourrait venir d'une
- * autre contrainte. Les doublons, le taux négatif et l'exclusion astreinte /
- * intervention (D-032) sont reconnus au code ET au nom de la contrainte.
+ * autre contrainte. Les doublons, les valeurs négatives, les codes de tarif
+ * (D-041) et l'exclusion astreinte / intervention (D-032) sont reconnus au
+ * code ET au nom de la contrainte.
  */
 export function traduireErreur(erreur: ErreurSupabase): Error {
   const contrainte = nomContrainte(erreur)
@@ -197,8 +229,14 @@ export function traduireErreur(erreur: ErreurSupabase): Error {
     const cas = casDoublon(contrainte)
     if (cas !== null) return new ErreurDoublon(cas)
   }
-  if (erreur.code === SQLSTATE.check && contrainte === CONTRAINTE_TAUX_POSITIF) {
-    return new ErreurTauxNegatif()
+  if (erreur.code === SQLSTATE.check && contrainte !== null) {
+    if ((CONTRAINTES_VALEUR_POSITIVE as readonly string[]).includes(contrainte)) {
+      return new ErreurValeurNegative()
+    }
+    if ((CONTRAINTES_CODE_TARIF_VALIDE as readonly string[]).includes(contrainte)) {
+      return new ErreurCodeTarifInvalide()
+    }
+    if (contrainte === CONTRAINTE_CODE_TARIF_MODE) return new ErreurCodeTarifInterdit()
   }
   if (erreur.code === SQLSTATE.check && contrainte === CONTRAINTE_ASTREINTE_OU_INTERVENTION) {
     return new ErreurAstreinteEtIntervention()

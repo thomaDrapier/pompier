@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { calculerPeriode } from '@/data/calcul'
+import { versTarifs } from '@/data/conversions'
 import { ErreurChevauchementAstreintes } from '@/data/erreurs'
 import {
   creerActivite,
@@ -29,7 +30,8 @@ import { configSupabaseLocal } from '../helpers/environnement.ts'
 let base: pg.Client
 let userId: string
 
-// Référentiel FICTIF créé pour ces tests (taux inventés).
+// Référentiel FICTIF créé pour ces tests (tarif de base inventé : 20,00 €/h).
+// Les coefficients sont ceux du seed (règlement intérieur, ASTREINTE = 0,09).
 const suffixe = randomUUID().slice(0, 8)
 let gradeTest: string
 let natureAstreinte: string
@@ -77,9 +79,9 @@ beforeAll(async () => {
   )
   natureIntervention = intervention.rows[0].id
   await base.query(
-    `insert into public.reference_rates (grade_id, activity_type_id, taux_horaire, date_effet)
-     values ($1, $2, 2.00, '2025-01-01'), ($1, $3, 12.00, '2025-01-01')`,
-    [gradeTest, natureAstreinte, natureIntervention],
+    `insert into public.grade_base_rates (grade_id, montant_horaire, date_effet)
+     values ($1, 20.00, '2025-01-01')`,
+    [gradeTest],
   )
   await base.query(
     `insert into public.user_grade_history (user_id, grade_id, date_effet)
@@ -93,11 +95,7 @@ afterAll(async () => {
   if (!base) return
   await supprimerComptes(base, [userId].filter(Boolean))
   const natures = [natureAstreinte, natureIntervention].filter(Boolean)
-  await base.query(
-    `delete from public.reference_rates
-     where grade_id = $1 or activity_type_id = any($2::uuid[])`,
-    [gradeTest, natures],
-  )
+  await base.query(`delete from public.grade_base_rates where grade_id = $1`, [gradeTest])
   await base.query(`delete from public.activity_types where id = any($1::uuid[])`, [natures])
   await base.query(`delete from public.grades where id = $1`, [gradeTest])
   await base.end()
@@ -112,7 +110,10 @@ describe('requêtes de l’application contre Supabase local', () => {
       expect.arrayContaining([natureAstreinte, natureIntervention]),
     )
     expect(referentiel.grades.map((g) => g.id)).toContain(gradeTest)
-    expect(referentiel.taux.filter((t) => t.grade_id === gradeTest)).toHaveLength(2)
+    expect(referentiel.tarifsBase.filter((t) => t.grade_id === gradeTest)).toHaveLength(1)
+    expect(referentiel.coefficients.map((c) => c.code)).toEqual(
+      expect.arrayContaining(['A', 'B', 'C', 'D', 'ASTREINTE']),
+    )
     expect(historique).toMatchObject([{ grade_id: gradeTest, date_effet: '2025-01-01' }])
   })
 
@@ -162,15 +163,22 @@ describe('requêtes de l’application contre Supabase local', () => {
 
     const referentiel = await lireReferentiel()
     const historique = await lireHistoriqueGrades(userId)
-    const calcul = calculerPeriode(lues, referentiel.natures, historique, referentiel.taux, decembre)
+    const calcul = calculerPeriode(
+      lues,
+      referentiel.natures,
+      historique,
+      versTarifs(referentiel.tarifsBase, referentiel.coefficients),
+      decembre,
+    )
 
     // Seules les deux astreintes commencent en décembre.
     expect(calcul.activites.map((l) => l.id)).toEqual([debutMois.id, finMois.id])
+    // Astreinte : durée nette × 20,00 € × 0,09 = 1,80 €/h.
     expect(calcul.resultats).toMatchObject([
-      { dureeDeclareeMin: 480, dureeDeduiteMin: 30, dureeNetteMin: 450, montantCentimes: 1500, statut: 'ok' },
-      { dureeDeclareeMin: 720, dureeDeduiteMin: 60, dureeNetteMin: 660, montantCentimes: 2200, statut: 'ok' },
+      { dureeDeclareeMin: 480, dureeDeduiteMin: 30, dureeNetteMin: 450, montantCentimes: 1350, statut: 'ok' },
+      { dureeDeclareeMin: 720, dureeDeduiteMin: 60, dureeNetteMin: 660, montantCentimes: 1980, statut: 'ok' },
     ])
-    expect(calcul.totaux.montantCentimes).toBe(3700)
+    expect(calcul.totaux.montantCentimes).toBe(3330)
   })
 
   it('traduit le refus du trigger en ErreurChevauchementAstreintes, à la création et à la modification', async () => {

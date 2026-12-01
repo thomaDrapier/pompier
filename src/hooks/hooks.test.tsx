@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { lignesCoefficientsTest, lignesTarifsBaseTest } from '@/data/aides-test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,17 +27,15 @@ vi.mock('@/features/auth/useAuth', () => ({
   useAuth: () => ({ session: { user: { id: 'u1' } } }),
 }))
 
-// Référentiel de test. Tous les taux sont fictifs.
+// Référentiel de test. Tous les tarifs sont fictifs (src/data/aides-test.ts).
 const referentiel: Referentiel = {
   natures: [
-    { id: 'astreinte', code: 'AST', libelle: 'Astreinte', est_astreinte: true, est_intervention: false, actif: true, ordre: 1 },
-    { id: 'intervention', code: 'INT', libelle: 'Intervention', est_astreinte: false, est_intervention: false, actif: true, ordre: 2 },
+    { id: 'astreinte', code: 'AST', libelle: 'Astreinte', est_astreinte: true, est_intervention: false, code_tarif: null, actif: true, ordre: 1 },
+    { id: 'intervention', code: 'INT', libelle: 'Intervention', est_astreinte: false, est_intervention: false, code_tarif: 'A', actif: true, ordre: 2 },
   ],
   grades: [{ id: 'sapeur', libelle: 'Sapeur', ordre: 1, actif: true }],
-  taux: [
-    { id: 't1', grade_id: 'sapeur', activity_type_id: 'astreinte', taux_horaire: 2, date_effet: '2025-01-01' },
-    { id: 't2', grade_id: 'sapeur', activity_type_id: 'intervention', taux_horaire: 12, date_effet: '2025-01-01' },
-  ],
+  tarifsBase: lignesTarifsBaseTest,
+  coefficients: lignesCoefficientsTest,
 }
 
 const juin: Periode = {

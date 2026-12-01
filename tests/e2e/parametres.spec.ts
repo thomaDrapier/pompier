@@ -1,10 +1,11 @@
 // Parcours de l'écran Paramètres (J2 · étape 2.3), sur ordinateur et
-// smartphone : grade et historique de grades, taux du grade, compte.
+// smartphone : grade et historique de grades, « Taux de mon grade »
+// (neutralisée depuis l'étape 3.6, D-041), compte.
 //
 // Chaque test crée ses propres comptes fictifs ; aucun test ne lit ni ne
-// modifie l'historique d'un autre utilisateur. Les grades et taux utilisés
-// sont ceux du seed (FICTIFS) : Sapeur, Caporal ; pour un Sapeur, intervention VSAV
-// à 10,00 €/h jusqu'au 30/06/2026 et garde à 8,00 €/h depuis le 01/01/2025.
+// modifie l'historique d'un autre utilisateur. Les grades et tarifs utilisés
+// sont ceux du seed (FICTIFS) : Sapeur, Caporal ; pour un Sapeur, tarif de
+// base de 10,00 €/h jusqu'au 30/06/2026 (intervention de jour : tarif A).
 
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
@@ -68,14 +69,13 @@ async function ajouterGrade(page: Page, grade: string, dateEffet?: string): Prom
 const MESSAGE_AUCUN_GRADE =
   'Aucun grade renseigné : vos activités sont en « taux manquant ». Ajoutez votre grade.'
 
-test('a) sans grade : messages, puis ajout à la date du jour avec confirmation, grade et taux affichés', async ({
+test('a) sans grade : message, puis ajout à la date du jour avec confirmation, grade affiché', async ({
   page,
 }) => {
   const compte = await compteSansGrade()
   await ouvrirParametres(page, compte)
 
   await expect(page.getByText(MESSAGE_AUCUN_GRADE)).toBeVisible()
-  await expect(page.getByText('Renseignez votre grade pour voir vos taux.')).toBeVisible()
 
   // La date d'effet proposée est la date du jour.
   await page.getByRole('button', { name: 'Ajouter un grade' }).click()
@@ -98,11 +98,9 @@ test('a) sans grade : messages, puis ajout à la date du jour avec confirmation,
   await expect(page.getByText(MESSAGE_AUCUN_GRADE)).toHaveCount(0)
   await expect(historique(page).filter({ hasText: 'Sapeur' })).toContainText('Actuel')
 
-  const taux = page.getByRole('list', { name: 'Taux de mon grade' })
-  await expect(taux.getByRole('listitem').filter({ hasText: 'Garde' })).toContainText(
-    '8,00 €/h depuis le 01/01/2025',
-  )
-  // Lecture seule : aucune action dans les taux.
+  // « Taux de mon grade » : provisoirement neutralisée (spécifications v1.4 à venir).
+  const taux = page.getByRole('region', { name: 'Taux de mon grade' })
+  await expect(taux).toContainText('Écran en cours de refonte.')
   await expect(taux.getByRole('button')).toHaveCount(0)
 })
 
@@ -135,7 +133,7 @@ test('b) une activité en « taux manquant » prend un montant après l’ajout 
   // Retour à la liste : le montant est recalculé sans recharger la page.
   await page.goBack()
   await expect(page).toHaveURL(/\/activites\?mois=2026-06$/)
-  // 2 h à 10,00 €/h (taux fictif d'un Sapeur en juin 2026).
+  // Mercredi 10/06/2026, 2 h de jour au tarif A : 2 × 10,00 €.
   await expect(ligne).toContainText('20,00 €')
   await expect(ligne).not.toContainText('Taux manquant')
 })

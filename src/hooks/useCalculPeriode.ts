@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { calculerPeriode } from '@/data/calcul'
+import { versTarifs } from '@/data/conversions'
 import type { CalculPeriode } from '@/data/calcul'
 import type { Periode } from '@/data/periode'
 import { useActivitesPeriode } from '@/hooks/useActivitesPeriode'
@@ -42,7 +43,7 @@ export function useCalculPeriode(periode: Periode): EtatCalculPeriode {
         activites.data,
         referentiel.data.natures,
         historique.data,
-        referentiel.data.taux,
+        versTarifs(referentiel.data.tarifsBase, referentiel.data.coefficients),
         { debut: new Date(debutMs), fin: new Date(finMs) },
       )
       return { calcul, enChargement: false, erreur: null }

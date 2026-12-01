@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { paris } from './aides-test'
+import { paris, tarifsTest } from './aides-test'
 import { calculerActivites, calculerActivitesDetaillees, totaliser } from './index'
-import type { ActiviteEntree, HistoriqueGrade, Nature, Taux } from './index'
+import type { ActiviteEntree, HistoriqueGrade, Nature } from './index'
 import {
   joursDeLaSemaine,
   moisDeLAnnee,
@@ -20,21 +20,16 @@ import {
   totaliserPeriode,
 } from './regroupement'
 
-// Référentiel de test. Tous les taux sont fictifs.
+// Référentiel de test. Tous les tarifs sont fictifs (aides-test.ts : astreinte 2,00 €/h, intervention de jour 12,00 €/h, code D 10,00 €/h).
 const natures: Nature[] = [
-  { id: 'astreinte', estAstreinte: true, estIntervention: false },
-  { id: 'vsav', estAstreinte: false, estIntervention: true },
-  { id: 'fpt', estAstreinte: false, estIntervention: true },
-  { id: 'garde', estAstreinte: false, estIntervention: false },
-  { id: 'reunion', estAstreinte: false, estIntervention: false }, // sans taux
+  { id: 'astreinte', estAstreinte: true, estIntervention: false, codeTarif: null },
+  { id: 'vsav', estAstreinte: false, estIntervention: true, codeTarif: null },
+  { id: 'fpt', estAstreinte: false, estIntervention: true, codeTarif: null },
+  { id: 'manoeuvre', estAstreinte: false, estIntervention: false, codeTarif: 'D' },
+  { id: 'reunion', estAstreinte: false, estIntervention: false, codeTarif: null }, // sans taux
 ]
 const historique: HistoriqueGrade[] = [{ gradeId: 'sapeur', dateEffet: '2025-01-01' }]
-const taux: Taux[] = [
-  { gradeId: 'sapeur', natureId: 'astreinte', centimesParHeure: 200, dateEffet: '2025-01-01' },
-  { gradeId: 'sapeur', natureId: 'vsav', centimesParHeure: 1200, dateEffet: '2025-01-01' },
-  { gradeId: 'sapeur', natureId: 'fpt', centimesParHeure: 1200, dateEffet: '2025-01-01' },
-  { gradeId: 'sapeur', natureId: 'garde', centimesParHeure: 1000, dateEffet: '2025-01-01' },
-]
+const taux = tarifsTest
 
 function activite(id: string, natureId: string, debut: string, fin: string): ActiviteEntree {
   return { id, natureId, debut: paris(debut), fin: paris(fin) }
@@ -179,7 +174,7 @@ describe('rattachement à la période de début (D-033)', () => {
   })
 
   it('une activité qui n’est pas une astreinte est comptée entière dans la période de son début', () => {
-    const activites = detailler([activite('g1', 'garde', '2026-11-15 23:00', '2026-11-16 01:00')])
+    const activites = detailler([activite('g1', 'manoeuvre', '2026-11-15 23:00', '2026-11-16 01:00')])
     const [w46, w47] = regrouper(activites, natures, [
       periodeSemaine('2026-W46'),
       periodeSemaine('2026-W47'),
@@ -188,7 +183,7 @@ describe('rattachement à la période de début (D-033)', () => {
     expect(w46.montants.parCategorie.autre).toEqual({
       montantCentimes: 2000,
       nombre: 1,
-      parNature: [{ natureId: 'garde', montantCentimes: 2000, nombre: 1 }],
+      parNature: [{ natureId: 'manoeuvre', montantCentimes: 2000, nombre: 1 }],
     })
     expect(w47.montants.totalCentimes).toBe(0)
     expect(w47.activites).toEqual([])
@@ -196,22 +191,23 @@ describe('rattachement à la période de début (D-033)', () => {
 })
 
 describe('totaux d’une période', () => {
-  // Semaine 47 de 2026 : une astreinte, trois interventions, une garde, une réunion sans taux.
+  // Semaine 47 de 2026 : une astreinte, trois interventions, une manœuvre, une réunion sans code de tarif.
   const activites = detailler([
     activite('a1', 'astreinte', '2026-11-17 18:00', '2026-11-18 08:00'),
     activite('i1', 'vsav', '2026-11-17 23:00', '2026-11-18 00:30'),
     activite('i2', 'vsav', '2026-11-19 10:00', '2026-11-19 11:00'),
     activite('i3', 'fpt', '2026-11-20 10:00', '2026-11-20 12:00'),
-    activite('g1', 'garde', '2026-11-21 08:00', '2026-11-21 10:00'),
+    activite('g1', 'manoeuvre', '2026-11-21 08:00', '2026-11-21 10:00'),
     activite('r1', 'reunion', '2026-11-21 14:00', '2026-11-21 15:00'),
   ])
   const totaux = totaliserPeriode(activites, natures, periodeSemaine('2026-W47'))
 
   it('montants par catégorie puis par nature, activités « ok » seulement (D-011)', () => {
     // Astreinte : 14 h − 1 h 30 = 12 h 30 à 2,00 € = 25,00 € ; interventions :
-    // 1 h 30 + 1 h à 12,00 € et 2 h à 12,00 € ; garde : 2 h à 10,00 €.
+    // 1 h 30 de nuit (tarif B, 24,00 €) + 1 h et 2 h de jour (tarif A, 12,00 €) ;
+    // manœuvre (code D) : 2 h à 10,00 €.
     expect(totaux.montants).toEqual({
-      totalCentimes: 2500 + 1800 + 1200 + 2400 + 2000,
+      totalCentimes: 2500 + 3600 + 1200 + 2400 + 2000,
       parCategorie: {
         astreinte: {
           montantCentimes: 2500,
@@ -219,19 +215,25 @@ describe('totaux d’une période', () => {
           parNature: [{ natureId: 'astreinte', montantCentimes: 2500, nombre: 1 }],
         },
         intervention: {
-          montantCentimes: 5400,
+          montantCentimes: 7200,
           nombre: 3,
           parNature: [
-            { natureId: 'vsav', montantCentimes: 3000, nombre: 2 },
+            { natureId: 'vsav', montantCentimes: 4800, nombre: 2 },
             { natureId: 'fpt', montantCentimes: 2400, nombre: 1 },
           ],
         },
         autre: {
           montantCentimes: 2000,
           nombre: 1,
-          parNature: [{ natureId: 'garde', montantCentimes: 2000, nombre: 1 }],
+          parNature: [{ natureId: 'manoeuvre', montantCentimes: 2000, nombre: 1 }],
         },
       },
+      parCodeTarif: [
+        { code: 'A', minutesReelles: 180, minutesPayees: 180, montantCentimes: 3600 },
+        { code: 'B', minutesReelles: 90, minutesPayees: 90, montantCentimes: 3600 },
+        { code: 'D', minutesReelles: 120, minutesPayees: 120, montantCentimes: 2000 },
+        { code: 'ASTREINTE', minutesReelles: 750, minutesPayees: 750, montantCentimes: 2500 },
+      ],
     })
   })
 
@@ -349,9 +351,9 @@ describe('ecart avec la période précédente', () => {
 
 describe('historiqueMensuel', () => {
   const activites = detailler([
-    activite('g1', 'garde', '2026-01-10 08:00', '2026-01-10 10:00'),
-    activite('g2', 'garde', '2026-11-10 08:00', '2026-11-10 09:00'),
-    activite('g3', 'garde', '2025-12-31 23:00', '2026-01-01 01:00'),
+    activite('g1', 'manoeuvre', '2026-01-10 08:00', '2026-01-10 10:00'),
+    activite('g2', 'manoeuvre', '2026-11-10 08:00', '2026-11-10 09:00'),
+    activite('g3', 'manoeuvre', '2025-12-31 23:00', '2026-01-01 01:00'),
   ])
 
   it('12 mois glissants : un total par mois, du plus ancien au plus récent', () => {

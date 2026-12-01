@@ -1,6 +1,7 @@
 // Tests des règles du référentiel en base (J2, étape 2.1) : unicités
-// (D-023, D-024, D-026, D-028), taux positif ou nul (D-027), suppression d'un
-// élément déjà utilisé (D-018), verrou de « est une astreinte » et fonction
+// (D-023, D-024, D-026, D-028), tarifs de base et coefficients positifs ou
+// nuls (D-027, D-041), codes de tarif (D-041), suppression d'un élément déjà
+// utilisé (D-018), verrou de « est une astreinte » et fonction
 // nature_utilisee() (D-022), droits de l'administrateur et isolation de
 // l'historique de grades et des profils.
 //
@@ -21,7 +22,9 @@ import {
   ErreurAstreinteVerrouillee,
   ErreurDejaServi,
   ErreurDoublon,
-  ErreurTauxNegatif,
+  ErreurCodeTarifInterdit,
+  ErreurCodeTarifInvalide,
+  ErreurValeurNegative,
   traduireErreur,
   traduireErreurSuppression,
 } from '@/data/erreurs'
@@ -47,12 +50,15 @@ let admin: CompteTest
 // Référentiel FICTIF, libellés suffixés pour ne gêner aucun autre test.
 const s = randomUUID().slice(0, 8)
 let gradeUtilise: string // utilisé seulement par l'historique de grades de B
-let gradeTaux: string // utilisé seulement par un taux
+let gradeTaux: string // utilisé seulement par un tarif de base
 let natureUtiliseeParB: string // utilisée seulement par une activité de B
 let natureLibre: string // utilisée par rien
-let tauxExistant: string
+let tarifExistant: string
 const gradesCrees: string[] = []
 const naturesCreees: string[] = []
+// Coefficients créés par ce fichier (dates d'effet de 1902, propres à ce
+// fichier : les coefficients sont communs à tous et uniques par code et date).
+const coefficientsCrees: string[] = []
 
 async function lireEnBase(table: string, colonne: string, id: string): Promise<unknown> {
   const r = await base.query(`select ${colonne} as valeur from public.${table} where id = $1`, [id])
@@ -90,12 +96,12 @@ beforeAll(async () => {
   natureUtiliseeParB = await insererNature(`REF-B-${s}`, `REF Utilisee ${s}`)
   natureLibre = await insererNature(`REF-L-${s}`, `REF Libre ${s}`)
 
-  const taux = await base.query<{ id: string }>(
-    `insert into public.reference_rates (grade_id, activity_type_id, taux_horaire, date_effet)
-     values ($1, $2, 0, '2000-01-01') returning id`,
-    [gradeTaux, natureLibre],
+  const tarif = await base.query<{ id: string }>(
+    `insert into public.grade_base_rates (grade_id, montant_horaire, date_effet)
+     values ($1, 0, '2000-01-01') returning id`,
+    [gradeTaux],
   )
-  tauxExistant = taux.rows[0].id
+  tarifExistant = tarif.rows[0].id
 
   // B utilise gradeUtilise (historique) et natureUtiliseeParB (activité),
   // par l'API, comme dans l'application. L'administrateur ne voit ni l'un ni
@@ -114,14 +120,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!base) return
-  // Les comptes d'abord (cascade : activités et historiques), puis les taux,
-  // les natures et les grades fictifs.
+  // Les comptes d'abord (cascade : activités et historiques), puis les tarifs
+  // de base, les coefficients, les natures et les grades fictifs.
   await supprimerComptes(base, [a?.id, b?.id, admin?.id].filter((id): id is string => !!id))
-  await base.query(
-    `delete from public.reference_rates
-     where grade_id = any($1::uuid[]) or activity_type_id = any($2::uuid[])`,
-    [gradesCrees, naturesCreees],
-  )
+  await base.query(`delete from public.grade_base_rates where grade_id = any($1::uuid[])`, [gradesCrees])
+  await base.query(`delete from public.tarif_coefficients where id = any($1::uuid[])`, [
+    coefficientsCrees,
+  ])
   await base.query(`delete from public.activity_types where id = any($1::uuid[])`, [naturesCreees])
   await base.query(`delete from public.grades where id = any($1::uuid[])`, [gradesCrees])
   await base.end()
@@ -165,28 +170,43 @@ describe('1. Droits sur le référentiel (cahier des charges, section 9)', () =>
     expect(await lireEnBase('activity_types', 'code', natureLibre)).toBe(`REF-L-${s}`)
   })
 
-  it('un non-administrateur ne peut ni créer, ni corriger, ni supprimer un taux', async () => {
-    const creation = await a.client.from('reference_rates').insert({
-      grade_id: gradeTaux,
-      activity_type_id: natureLibre,
-      taux_horaire: 1,
-      date_effet: '2001-01-01',
-    })
+  it('un non-administrateur ne peut ni créer, ni corriger, ni supprimer un tarif de base', async () => {
+    const creation = await a.client
+      .from('grade_base_rates')
+      .insert({ grade_id: gradeTaux, montant_horaire: 1, date_effet: '2001-01-01' })
     const correction = await a.client
-      .from('reference_rates')
-      .update({ taux_horaire: 99, date_effet: '2002-02-02' })
-      .eq('id', tauxExistant)
+      .from('grade_base_rates')
+      .update({ montant_horaire: 99, date_effet: '2002-02-02' })
+      .eq('id', tarifExistant)
       .select('id')
     const suppression = await a.client
-      .from('reference_rates')
+      .from('grade_base_rates')
       .delete()
-      .eq('id', tauxExistant)
+      .eq('id', tarifExistant)
       .select('id')
 
     expect(creation.error?.code).toBe(REFUS_DROITS)
     expect(correction.data).toEqual([])
     expect(suppression.data).toEqual([])
-    expect(await lireEnBase('reference_rates', 'taux_horaire', tauxExistant)).toBe('0.00')
+    expect(await lireEnBase('grade_base_rates', 'montant_horaire', tarifExistant)).toBe('0.00')
+  })
+
+  it('un non-administrateur lit les coefficients mais ne peut pas les modifier', async () => {
+    const lecture = await a.client.from('tarif_coefficients').select('code, coefficient')
+    expect(lecture.error).toBeNull()
+    // Coefficients du seed (règlement intérieur, D-041).
+    expect(lecture.data).toEqual(expect.arrayContaining([{ code: 'ASTREINTE', coefficient: 0.09 }]))
+
+    const creation = await a.client
+      .from('tarif_coefficients')
+      .insert({ code: 'A', coefficient: 9, date_effet: '1902-01-01' })
+    const correction = await a.client
+      .from('tarif_coefficients')
+      .update({ coefficient: 9 })
+      .eq('code', 'A')
+      .select('id')
+    expect(creation.error?.code).toBe(REFUS_DROITS)
+    expect(correction.data).toEqual([])
   })
 
   it('l’administrateur crée, modifie, archive, réactive et supprime un grade', async () => {
@@ -218,16 +238,16 @@ describe('1. Droits sur le référentiel (cahier des charges, section 9)', () =>
     expect(suppression.data).toHaveLength(1)
   })
 
-  it('l’administrateur corrige le taux et la date d’effet d’une ligne de taux', async () => {
+  it('l’administrateur corrige le montant et la date d’effet d’une ligne de tarif de base', async () => {
     const correction = await admin.client
-      .from('reference_rates')
-      .update({ taux_horaire: 1.5, date_effet: '2000-01-02' })
-      .eq('id', tauxExistant)
-      .select('taux_horaire, date_effet')
+      .from('grade_base_rates')
+      .update({ montant_horaire: 1.5, date_effet: '2000-01-02' })
+      .eq('id', tarifExistant)
+      .select('montant_horaire, date_effet')
       .single()
 
     expect(correction.error).toBeNull()
-    expect(correction.data).toEqual({ taux_horaire: 1.5, date_effet: '2000-01-02' })
+    expect(correction.data).toEqual({ montant_horaire: 1.5, date_effet: '2000-01-02' })
   })
 })
 
@@ -279,17 +299,34 @@ describe('2. Doublons refusés', () => {
     expect((traduireErreur(error!) as ErreurDoublon).cas).toBe('code_nature')
   })
 
-  it('taux sur le même (grade, nature, date d’effet)', async () => {
-    const date = (await lireEnBase('reference_rates', "to_char(date_effet, 'YYYY-MM-DD')", tauxExistant)) as string
-    const { error } = await admin.client.from('reference_rates').insert({
-      grade_id: gradeTaux,
-      activity_type_id: natureLibre,
-      taux_horaire: 3,
-      date_effet: date,
-    })
+  it('tarif de base sur le même (grade, date d’effet) (D-041)', async () => {
+    const date = (await lireEnBase(
+      'grade_base_rates',
+      "to_char(date_effet, 'YYYY-MM-DD')",
+      tarifExistant,
+    )) as string
+    const { error } = await admin.client
+      .from('grade_base_rates')
+      .insert({ grade_id: gradeTaux, montant_horaire: 3, date_effet: date })
 
     expect(error?.code).toBe(VIOLATION_UNICITE)
-    expect((traduireErreur(error!) as ErreurDoublon).cas).toBe('taux')
+    expect((traduireErreur(error!) as ErreurDoublon).cas).toBe('tarif_base')
+  })
+
+  it('coefficient sur le même (code, date d’effet) (D-041)', async () => {
+    const premier = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'C', coefficient: 1.5, date_effet: '1902-01-01' })
+      .select('id')
+      .single()
+    expect(premier.error).toBeNull()
+    coefficientsCrees.push(premier.data!.id)
+
+    const { error } = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'C', coefficient: 1.6, date_effet: '1902-01-01' })
+    expect(error?.code).toBe(VIOLATION_UNICITE)
+    expect((traduireErreur(error!) as ErreurDoublon).cas).toBe('coefficient')
   })
 
   it('date d’effet de grade déjà prise pour un même utilisateur (D-028), à l’ajout comme à la correction', async () => {
@@ -329,37 +366,64 @@ describe('2. Doublons refusés', () => {
   })
 })
 
-describe('3. Taux positif ou nul (D-027)', () => {
-  it('un taux négatif est refusé', async () => {
-    const { error } = await admin.client.from('reference_rates').insert({
-      grade_id: gradeTaux,
-      activity_type_id: natureLibre,
-      taux_horaire: -0.01,
-      date_effet: '2003-01-01',
-    })
+describe('3. Tarifs de base et coefficients positifs ou nuls (D-027, D-041)', () => {
+  it('un tarif de base négatif est refusé, à l’ajout comme à la correction', async () => {
+    const ajout = await admin.client
+      .from('grade_base_rates')
+      .insert({ grade_id: gradeTaux, montant_horaire: -0.01, date_effet: '2003-01-01' })
+    expect(ajout.error?.code).toBe(VIOLATION_CHECK)
+    expect(traduireErreur(ajout.error!)).toBeInstanceOf(ErreurValeurNegative)
 
-    expect(error?.code).toBe(VIOLATION_CHECK)
-    expect(traduireErreur(error!)).toBeInstanceOf(ErreurTauxNegatif)
+    const correction = await admin.client
+      .from('grade_base_rates')
+      .update({ montant_horaire: -1 })
+      .eq('id', tarifExistant)
+    expect(traduireErreur(correction.error!)).toBeInstanceOf(ErreurValeurNegative)
   })
 
-  it('corriger un taux en négatif est refusé', async () => {
-    const { error } = await admin.client
-      .from('reference_rates')
-      .update({ taux_horaire: -1 })
-      .eq('id', tauxExistant)
-
-    expect(traduireErreur(error!)).toBeInstanceOf(ErreurTauxNegatif)
-  })
-
-  it('un taux nul est accepté', async () => {
+  it('un tarif de base nul est accepté', async () => {
     const { data, error } = await admin.client
-      .from('reference_rates')
-      .insert({ grade_id: gradeTaux, activity_type_id: natureLibre, taux_horaire: 0, date_effet: '2004-01-01' })
-      .select('taux_horaire')
+      .from('grade_base_rates')
+      .insert({ grade_id: gradeTaux, montant_horaire: 0, date_effet: '2004-01-01' })
+      .select('montant_horaire')
       .single()
 
     expect(error).toBeNull()
-    expect(data?.taux_horaire).toBe(0)
+    expect(data?.montant_horaire).toBe(0)
+  })
+
+  it('un coefficient négatif est refusé ; nul ou à 4 décimales, il est accepté', async () => {
+    const negatif = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'D', coefficient: -0.0001, date_effet: '1902-01-02' })
+    expect(negatif.error?.code).toBe(VIOLATION_CHECK)
+    expect(traduireErreur(negatif.error!)).toBeInstanceOf(ErreurValeurNegative)
+
+    const nul = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'D', coefficient: 0, date_effet: '1902-01-02' })
+      .select('id, coefficient')
+      .single()
+    expect(nul.error).toBeNull()
+    coefficientsCrees.push(nul.data!.id)
+    expect(nul.data?.coefficient).toBe(0)
+
+    const precis = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'ASTREINTE', coefficient: 0.0925, date_effet: '1902-01-02' })
+      .select('id, coefficient')
+      .single()
+    expect(precis.error).toBeNull()
+    coefficientsCrees.push(precis.data!.id)
+    expect(precis.data?.coefficient).toBe(0.0925)
+  })
+
+  it('un code de coefficient inconnu est refusé', async () => {
+    const { error } = await admin.client
+      .from('tarif_coefficients')
+      .insert({ code: 'E', coefficient: 1, date_effet: '1902-01-03' })
+    expect(error?.code).toBe(VIOLATION_CHECK)
+    expect(traduireErreur(error!)).toBeInstanceOf(ErreurCodeTarifInvalide)
   })
 })
 
@@ -372,7 +436,7 @@ describe('4. Suppression d’un élément déjà utilisé (D-018)', () => {
     expect(await lireEnBase('grades', 'id', gradeUtilise)).toBe(gradeUtilise)
   })
 
-  it('un grade utilisé par un taux : refusée', async () => {
+  it('un grade utilisé par un tarif de base : refusée', async () => {
     const { error } = await admin.client.from('grades').delete().eq('id', gradeTaux)
 
     expect(traduireErreurSuppression(error!)).toBeInstanceOf(ErreurDejaServi)
@@ -384,12 +448,6 @@ describe('4. Suppression d’un élément déjà utilisé (D-018)', () => {
     expect(error?.code).toBe(VIOLATION_CLE_ETRANGERE)
     expect(traduireErreurSuppression(error!)).toBeInstanceOf(ErreurDejaServi)
     expect(await lireEnBase('activity_types', 'id', natureUtiliseeParB)).toBe(natureUtiliseeParB)
-  })
-
-  it('une nature utilisée par un taux : refusée', async () => {
-    const { error } = await admin.client.from('activity_types').delete().eq('id', natureLibre)
-
-    expect(traduireErreurSuppression(error!)).toBeInstanceOf(ErreurDejaServi)
   })
 
   it('un grade et une nature inutilisés : acceptée', async () => {
@@ -658,5 +716,65 @@ describe('9. Indicateur « est une intervention » (D-032)', () => {
     expect(error).toBeNull()
     naturesCreees.push(data!.id)
     expect(data?.est_intervention).toBe(false)
+  })
+})
+
+describe('10. Code de tarif des natures (D-041)', () => {
+  it('une nature à taux fixe accepte un code A, B, C ou D, et aucun code', async () => {
+    const { data, error } = await admin.client
+      .from('activity_types')
+      .insert({ code: `REF-TF-${s}`, libelle: `REF Taux fixe ${s}`, ordre: 9999, code_tarif: 'D' })
+      .select('id, code_tarif')
+      .single()
+    expect(error).toBeNull()
+    naturesCreees.push(data!.id)
+    expect(data?.code_tarif).toBe('D')
+
+    const efface = await admin.client
+      .from('activity_types')
+      .update({ code_tarif: null })
+      .eq('id', data!.id)
+      .select('code_tarif')
+      .single()
+    expect(efface.error).toBeNull()
+    expect(efface.data?.code_tarif).toBeNull()
+  })
+
+  it('un code de tarif inconnu (ASTREINTE compris) est refusé', async () => {
+    const { error } = await admin.client
+      .from('activity_types')
+      .insert({ code: `REF-TX-${s}`, libelle: `REF Code invalide ${s}`, ordre: 9999, code_tarif: 'ASTREINTE' })
+    expect(error?.code).toBe(VIOLATION_CHECK)
+    expect(traduireErreur(error!)).toBeInstanceOf(ErreurCodeTarifInvalide)
+  })
+
+  it('une astreinte ou une intervention n’a pas de code de tarif', async () => {
+    const astreinte = await admin.client.from('activity_types').insert({
+      code: `REF-TA-${s}`,
+      libelle: `REF Astreinte code ${s}`,
+      ordre: 9999,
+      est_astreinte: true,
+      code_tarif: 'A',
+    })
+    expect(astreinte.error?.code).toBe(VIOLATION_CHECK)
+    expect(traduireErreur(astreinte.error!)).toBeInstanceOf(ErreurCodeTarifInterdit)
+
+    const intervention = await admin.client
+      .from('activity_types')
+      .update({ est_intervention: true, code_tarif: 'A' })
+      .eq('id', natureLibre)
+    expect(traduireErreur(intervention.error!)).toBeInstanceOf(ErreurCodeTarifInterdit)
+    expect(await lireEnBase('activity_types', 'code_tarif', natureLibre)).toBeNull()
+  })
+
+  it('un non-administrateur ne peut pas changer le code de tarif', async () => {
+    const { data, error } = await a.client
+      .from('activity_types')
+      .update({ code_tarif: 'A' })
+      .eq('id', natureLibre)
+      .select('id')
+    expect(error).toBeNull()
+    expect(data).toEqual([])
+    expect(await lireEnBase('activity_types', 'code_tarif', natureLibre)).toBeNull()
   })
 })

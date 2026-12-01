@@ -1,19 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { paris } from './aides-test'
+import { paris, tarifsTest } from './aides-test'
 import { calculerActivites, totaliser } from './index'
-import type { ActiviteEntree, HistoriqueGrade, Nature, Taux } from './index'
+import type { ActiviteEntree, HistoriqueGrade, Nature } from './index'
 
-// Référentiel de test. Tous les taux sont fictifs (2,00 €/h et 12,00 €/h).
+// Référentiel de test. Tous les tarifs sont fictifs (aides-test.ts : astreinte 2,00 €/h, intervention de jour 12,00 €/h).
 const natures: Nature[] = [
-  { id: 'astreinte', estAstreinte: true, estIntervention: false },
-  { id: 'intervention', estAstreinte: false, estIntervention: true },
-  { id: 'manoeuvre', estAstreinte: false, estIntervention: false }, // volontairement sans taux
+  { id: 'astreinte', estAstreinte: true, estIntervention: false, codeTarif: null },
+  { id: 'intervention', estAstreinte: false, estIntervention: true, codeTarif: null },
+  { id: 'manoeuvre', estAstreinte: false, estIntervention: false, codeTarif: null }, // volontairement sans taux
 ]
 const historiqueGrades: HistoriqueGrade[] = [{ gradeId: 'sapeur', dateEffet: '2025-01-01' }]
-const taux: Taux[] = [
-  { gradeId: 'sapeur', natureId: 'astreinte', centimesParHeure: 200, dateEffet: '2025-01-01' },
-  { gradeId: 'sapeur', natureId: 'intervention', centimesParHeure: 1200, dateEffet: '2025-01-01' },
-]
+const taux = tarifsTest
 
 function activite(id: string, natureId: string, debut: string, fin: string): ActiviteEntree {
   return { id, natureId, debut: paris(debut), fin: paris(fin) }
@@ -24,7 +21,7 @@ function calculer(activites: ActiviteEntree[]) {
 }
 
 describe('calculerActivites', () => {
-  it('exemple de référence du 26/06/2026 : 6,50 € + 9,00 € = 15,50 €', () => {
+  it('exemple de référence du 26/06/2026 : 6,50 € + 12,00 € (première heure due) = 18,50 €', () => {
     const resultats = calculer([
       activite('a1', 'astreinte', '2026-06-26 08:00', '2026-06-26 12:00'),
       activite('i1', 'intervention', '2026-06-26 08:00', '2026-06-26 08:45'),
@@ -38,7 +35,10 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 240,
         dureeDeduiteMin: 45,
         dureeNetteMin: 195,
-        centimesParHeure: 200,
+        modeCalcul: 'astreinte',
+        dureePayeeMin: 195,
+        tarifBaseCentimesParHeure: 2000,
+        detailTarifs: [{ code: 'ASTREINTE', minutesReelles: 195, minutesPayees: 195, montantCentimes: 650 }],
         montantCentimes: 650,
         statut: 'ok',
       },
@@ -49,17 +49,25 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 45,
         dureeDeduiteMin: 0,
         dureeNetteMin: 45,
-        centimesParHeure: 1200,
-        montantCentimes: 900,
+        modeCalcul: 'intervention',
+        // Durée réelle 45 min, première heure due : 60 min payées au tarif A.
+        dureePayeeMin: 60,
+        tarifBaseCentimesParHeure: 2000,
+        detailTarifs: [{ code: 'A', minutesReelles: 45, minutesPayees: 60, montantCentimes: 1200 }],
+        montantCentimes: 1200,
         statut: 'ok',
       },
     ])
     expect(totaliser(resultats, natures)).toEqual({
-      montantCentimes: 1550,
+      montantCentimes: 1850,
       astreintes: { dureeDeclareeMin: 240, dureeDeduiteMin: 45, dureeNetteMin: 195 },
       parNature: [
         { natureId: 'astreinte', nombre: 1, dureeRetenueMin: 195, montantCentimes: 650 },
-        { natureId: 'intervention', nombre: 1, dureeRetenueMin: 45, montantCentimes: 900 },
+        { natureId: 'intervention', nombre: 1, dureeRetenueMin: 45, montantCentimes: 1200 },
+      ],
+      parCodeTarif: [
+        { code: 'A', minutesReelles: 45, minutesPayees: 60, montantCentimes: 1200 },
+        { code: 'ASTREINTE', minutesReelles: 195, minutesPayees: 195, montantCentimes: 650 },
       ],
       nbOk: 2,
       interventions: { nombre: 1, enAnomalie: 0 },
@@ -157,7 +165,10 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 240,
         dureeDeduiteMin: 30,
         dureeNetteMin: 210,
-        centimesParHeure: 200,
+        modeCalcul: 'astreinte',
+        dureePayeeMin: 210,
+        tarifBaseCentimesParHeure: 2000,
+        detailTarifs: [{ code: 'ASTREINTE', minutesReelles: 210, minutesPayees: 210, montantCentimes: null }],
         montantCentimes: null,
         statut: 'chevauchement_astreintes',
       })
@@ -165,20 +176,24 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 240,
         dureeDeduiteMin: 0,
         dureeNetteMin: 240,
-        centimesParHeure: 200,
+        tarifBaseCentimesParHeure: 2000,
         montantCentimes: null,
         statut: 'chevauchement_astreintes',
       })
       // Les autres activités ne sont pas affectées.
-      expect(resultats[2]).toMatchObject({ dureeNetteMin: 30, montantCentimes: 600, statut: 'ok' })
+      expect(resultats[2]).toMatchObject({ dureeNetteMin: 30, montantCentimes: 1200, statut: 'ok' })
       expect(resultats[3]).toMatchObject({ dureeNetteMin: 240, montantCentimes: 800, statut: 'ok' })
 
       expect(totaliser(resultats, natures)).toEqual({
-        montantCentimes: 1400,
+        montantCentimes: 2000,
         astreintes: { dureeDeclareeMin: 240, dureeDeduiteMin: 0, dureeNetteMin: 240 },
         parNature: [
-          { natureId: 'intervention', nombre: 1, dureeRetenueMin: 30, montantCentimes: 600 },
+          { natureId: 'intervention', nombre: 1, dureeRetenueMin: 30, montantCentimes: 1200 },
           { natureId: 'astreinte', nombre: 1, dureeRetenueMin: 240, montantCentimes: 800 },
+        ],
+        parCodeTarif: [
+          { code: 'A', minutesReelles: 30, minutesPayees: 60, montantCentimes: 1200 },
+          { code: 'ASTREINTE', minutesReelles: 240, minutesPayees: 240, montantCentimes: 800 },
         ],
         nbOk: 2,
         interventions: { nombre: 1, enAnomalie: 0 },
@@ -187,33 +202,40 @@ describe('calculerActivites', () => {
     })
   })
 
-  describe('taux nul (D-027)', () => {
-    it('un taux de 0,00 €/h donne le statut ok, un montant nul et des durées comptées dans les totaux', () => {
-      const tauxAvecZero: Taux[] = [
+  describe('valeur nulle (D-027, D-041)', () => {
+    const naturesAvecCode: Nature[] = natures.map((nature) =>
+      nature.id === 'manoeuvre' ? { ...nature, codeTarif: 'D' } : nature,
+    )
+
+    it('un coefficient de 0 donne le statut ok, un montant nul et des durées comptées dans les totaux', () => {
+      const tarifsAvecZero = {
         ...taux,
-        { gradeId: 'sapeur', natureId: 'manoeuvre', centimesParHeure: 0, dateEffet: '2025-01-01' },
-      ]
+        coefficients: [
+          ...taux.coefficients.filter((c) => c.code !== 'D'),
+          { code: 'D' as const, dixMilliemes: 0, dateEffet: '2025-01-01' },
+        ],
+      }
       const resultats = calculerActivites(
         [
           activite('a1', 'astreinte', '2026-06-26 08:00', '2026-06-26 12:00'),
           activite('m1', 'manoeuvre', '2026-06-26 09:00', '2026-06-26 10:30'),
         ],
-        natures,
+        naturesAvecCode,
         historiqueGrades,
-        tauxAvecZero,
+        tarifsAvecZero,
       )
 
       expect(resultats[1]).toMatchObject({
         id: 'm1',
         statut: 'ok',
-        centimesParHeure: 0,
+        tarifBaseCentimesParHeure: 2000,
         dureeNetteMin: 90,
         montantCentimes: 0,
       })
-      // La manœuvre à taux nul est bien déduite de l'astreinte (4 h − 1 h 30).
+      // La manœuvre à coefficient nul est bien déduite de l'astreinte (4 h − 1 h 30).
       expect(resultats[0]).toMatchObject({ statut: 'ok', dureeNetteMin: 150, montantCentimes: 500 })
 
-      const totaux = totaliser(resultats, natures)
+      const totaux = totaliser(resultats, naturesAvecCode)
       expect(totaux.nbOk).toBe(2)
       expect(totaux.anomalies).toEqual({ taux_manquant: 0, chevauchement_astreintes: 0 })
       expect(totaux.montantCentimes).toBe(500)
@@ -224,10 +246,20 @@ describe('calculerActivites', () => {
         montantCentimes: 0,
       })
     })
+
+    it('un tarif de base de 0,00 €/h donne le statut ok et des montants nuls', () => {
+      const resultats = calculerActivites(
+        [activite('a1', 'astreinte', '2026-06-26 08:00', '2026-06-26 12:00')],
+        naturesAvecCode,
+        historiqueGrades,
+        { ...taux, tarifsBase: [{ gradeId: 'sapeur', centimesParHeure: 0, dateEffet: '2025-01-01' }] },
+      )
+      expect(resultats[0]).toMatchObject({ statut: 'ok', tarifBaseCentimesParHeure: 0, montantCentimes: 0 })
+    })
   })
 
   describe('taux manquant (3.5, D-011)', () => {
-    it('pas de taux pour le couple : statut taux_manquant, durées calculées, exclue des totaux', () => {
+    it('nature à taux fixe sans code de tarif : statut taux_manquant, durées calculées, exclue des totaux', () => {
       const resultats = calculer([
         activite('m1', 'manoeuvre', '2026-06-26 14:00', '2026-06-26 16:00'),
         activite('i1', 'intervention', '2026-06-26 18:00', '2026-06-26 19:00'),
@@ -240,7 +272,10 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 120,
         dureeDeduiteMin: 0,
         dureeNetteMin: 120,
-        centimesParHeure: null,
+        modeCalcul: 'taux_fixe',
+        dureePayeeMin: 120,
+        tarifBaseCentimesParHeure: 2000,
+        detailTarifs: [],
         montantCentimes: null,
         statut: 'taux_manquant',
       })
@@ -248,6 +283,7 @@ describe('calculerActivites', () => {
         montantCentimes: 1200,
         astreintes: { dureeDeclareeMin: 0, dureeDeduiteMin: 0, dureeNetteMin: 0 },
         parNature: [{ natureId: 'intervention', nombre: 1, dureeRetenueMin: 60, montantCentimes: 1200 }],
+        parCodeTarif: [{ code: 'A', minutesReelles: 60, minutesPayees: 60, montantCentimes: 1200 }],
         nbOk: 1,
         interventions: { nombre: 1, enAnomalie: 0 },
         anomalies: { taux_manquant: 1, chevauchement_astreintes: 0 },
@@ -264,7 +300,7 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 240,
         dureeDeduiteMin: 45,
         dureeNetteMin: 195,
-        centimesParHeure: null,
+        tarifBaseCentimesParHeure: null,
         montantCentimes: null,
         statut: 'taux_manquant',
       })
@@ -299,7 +335,7 @@ describe('calculerActivites', () => {
       ])
 
       expect(resultats[0]).toMatchObject({
-        centimesParHeure: null,
+        tarifBaseCentimesParHeure: null,
         montantCentimes: null,
         statut: 'chevauchement_astreintes',
       })
@@ -383,6 +419,7 @@ describe('totaliser', () => {
       montantCentimes: 0,
       astreintes: { dureeDeclareeMin: 0, dureeDeduiteMin: 0, dureeNetteMin: 0 },
       parNature: [],
+      parCodeTarif: [],
       nbOk: 0,
       interventions: { nombre: 0, enAnomalie: 0 },
       anomalies: { taux_manquant: 0, chevauchement_astreintes: 0 },
@@ -399,12 +436,18 @@ describe('totaliser', () => {
     ])
 
     expect(totaliser(resultats, natures)).toEqual({
-      // 650 + 900 + 2100 (630 min à 2,00 €/h) + 1800 + 140 (7 min à 12,00 €/h)
-      montantCentimes: 5590,
+      // 650 + 1200 (45 min, 1 h due) + 2100 (630 min à 2,00 €/h)
+      // + 3600 (1 h 30 de nuit, tarif B à 24,00 €/h) + 1200 (7 min, 1 h due)
+      montantCentimes: 8750,
       astreintes: { dureeDeclareeMin: 960, dureeDeduiteMin: 135, dureeNetteMin: 825 },
       parNature: [
         { natureId: 'astreinte', nombre: 2, dureeRetenueMin: 825, montantCentimes: 2750 },
-        { natureId: 'intervention', nombre: 3, dureeRetenueMin: 142, montantCentimes: 2840 },
+        { natureId: 'intervention', nombre: 3, dureeRetenueMin: 142, montantCentimes: 6000 },
+      ],
+      parCodeTarif: [
+        { code: 'A', minutesReelles: 52, minutesPayees: 120, montantCentimes: 2400 },
+        { code: 'B', minutesReelles: 90, minutesPayees: 90, montantCentimes: 3600 },
+        { code: 'ASTREINTE', minutesReelles: 825, minutesPayees: 825, montantCentimes: 2750 },
       ],
       nbOk: 5,
       interventions: { nombre: 3, enAnomalie: 0 },

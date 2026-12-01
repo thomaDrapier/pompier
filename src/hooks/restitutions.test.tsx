@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { lignesCoefficientsTest, lignesTarifsBaseTest } from '@/data/aides-test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,15 +24,14 @@ vi.mock('@/features/auth/useAuth', () => ({
   useAuth: () => ({ session: { user: { id: 'u1' } } }),
 }))
 
-// Référentiel de test. Tous les taux sont fictifs.
+// Référentiel de test. Tous les tarifs sont fictifs (src/data/aides-test.ts).
 const referentiel: Referentiel = {
   natures: [
-    { id: 'vsav', code: 'VSAV', libelle: 'Intervention VSAV', est_astreinte: false, est_intervention: true, actif: true, ordre: 1 },
+    { id: 'vsav', code: 'VSAV', libelle: 'Intervention VSAV', est_astreinte: false, est_intervention: true, code_tarif: null, actif: true, ordre: 1 },
   ],
   grades: [{ id: 'sapeur', libelle: 'Sapeur', ordre: 1, actif: true }],
-  taux: [
-    { id: 't1', grade_id: 'sapeur', activity_type_id: 'vsav', taux_horaire: 12, date_effet: '2025-01-01' },
-  ],
+  tarifsBase: lignesTarifsBaseTest,
+  coefficients: lignesCoefficientsTest,
 }
 
 function intervention(id: string, debut: string, fin: string): LigneActivite {

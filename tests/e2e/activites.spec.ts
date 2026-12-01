@@ -3,8 +3,9 @@
 //
 // Chaque test crée son propre compte fictif, avec le grade « Sapeur » du seed :
 // les tests peuvent tourner en parallèle sans se gêner.
-// Taux FICTIFS du seed pour un Sapeur en juin 2026 : astreinte 1,00 €/h,
-// intervention VSAV 10,00 €/h.
+// Tarif de base FICTIF du seed pour un Sapeur en juin 2026 : 10,00 €/h ;
+// coefficients du règlement (D-041) : astreinte 0,90 €/h, intervention de jour
+// (tarif A) 10,00 €/h, première heure due (D-040).
 
 import { expect, test } from '@playwright/test'
 import type { CompteTest } from '../helpers/comptes.ts'
@@ -53,16 +54,16 @@ test('a) exemple de référence : astreinte nette de 3 h 15 et montants du seed'
   const astreinte = lignesActivites(page).filter({ hasText: 'Astreinte' })
   await expect(astreinte).toContainText('ven. 26/06/2026 08:00 – 12:00')
   await expect(astreinte).toContainText('déclarée 4 h 00 · déduite 0 h 45 · nette 3 h 15')
-  // 3 h 15 à 1,00 €/h (taux fictif).
-  await expect(astreinte).toContainText('3,25 €')
+  // 3 h 15 × 10,00 € × 0,09 = 2,925 € → 2,93 €.
+  await expect(astreinte).toContainText('2,93 €')
 
   const intervention = lignesActivites(page).filter({ hasText: 'Intervention VSAV' })
+  // Durée réelle affichée ; la première heure est due : 1 h au tarif A.
   await expect(intervention).toContainText('0 h 45')
-  // 0 h 45 à 10,00 €/h (taux fictif).
-  await expect(intervention).toContainText('7,50 €')
+  await expect(intervention).toContainText('10,00 €')
 
   const totaux = page.getByRole('region', { name: 'Totaux du mois' })
-  await expect(totaux).toContainText('10,75 €')
+  await expect(totaux).toContainText('12,93 €')
   await expect(totaux).toContainText('3 h 15')
 })
 
@@ -111,7 +112,8 @@ test('d) modification puis suppression d’une activité', async ({ page }) => {
 
   await expect(page.getByText('Activité enregistrée')).toBeVisible()
   await expect(lignesActivites(page).first()).toContainText('nette 5 h 00')
-  await expect(lignesActivites(page).first()).toContainText('5,00 €')
+  // 5 h × 0,90 €/h.
+  await expect(lignesActivites(page).first()).toContainText('4,50 €')
 
   // Suppression, avec confirmation dans une boîte de dialogue de l'application.
   await lignesActivites(page).first().click()
@@ -143,12 +145,13 @@ test('e) navigation entre mois et filtre par nature', async ({ page }) => {
   await expect(lignesActivites(page)).toHaveCount(2)
 
   // Filtre : une seule ligne, totaux inchangés (mois entier).
+  // Astreinte 4 h × 0,90 € + intervention du samedi 1 h au tarif A = 13,60 €.
   const totaux = page.getByRole('region', { name: 'Totaux du mois' })
-  await expect(totaux).toContainText('14,00 €')
+  await expect(totaux).toContainText('13,60 €')
   await page.getByLabel('Nature').selectOption({ label: 'Intervention VSAV' })
   await expect(lignesActivites(page)).toHaveCount(1)
   await expect(lignesActivites(page).first()).toContainText('Intervention VSAV')
-  await expect(totaux).toContainText('14,00 €')
+  await expect(totaux).toContainText('13,60 €')
 
   // Le mois et le filtre sont conservés au retour d'un autre écran.
   await lignesActivites(page).first().click()
