@@ -2,10 +2,10 @@
 
 > Point de reprise de toute nouvelle conversation (projet Claude ou Claude Code) : lire « État actuel », puis la fin du journal. « État actuel » est réécrit à chaque mise à jour ; le journal ne fait que s'allonger
 
-## État actuel (mis à jour le 17/11/2026)
-- **En cours** : aucune étape. J3 terminé.
-- **Dernière étape terminée** : J3 · étape 3.4 — écran Rémunération et case « Est une intervention ». J3 terminé.
-- **Prochaine action** : J4 · Mise en production : plan à préparer dans le projet Claude.
+## État actuel (mis à jour le 01/12/2026)
+- **En cours** : J3 · étape 3.5 (corrections avant le J4).
+- **Dernière étape terminée** : D-040 à D-042 (rémunération selon le règlement intérieur, tarifs de base et coefficients, suppression des gardes) ; cahier des charges v1.23.
+- **Prochaine action** : étape 3.6, refonte du référentiel et du moteur (consigne fournie par le projet Claude), puis spécifications des écrans v1.4.
 - **En attente** :
   - Décision sur le critère « score PWA Lighthouse » (cahier des charges section 9) : la catégorie PWA a été retirée de Lighthouse.
   - Test de la PWA sur smartphone (HTTPS requis), cahier des charges section 11.
@@ -17,6 +17,11 @@
 - **Branches ouvertes** : aucune.
 
 ## Journal
+
+### 01/12/2026 — Décisions : rémunération selon le règlement intérieur
+- **Fait** : D-040 (règles de calcul du règlement intérieur du SDIS, édition février 2014 : tarifs A, B, C des interventions, découpage par tranche, première heure due puis quart d'heure commencé, astreinte au taux d'astreinte, natures à taux fixe, jours fériés, arrondi unique, cas de « taux manquant »), D-041 (tarifs de base par grade et coefficients par code de tarif, `activity_types.code_tarif`, suppression de `reference_rates`) et D-042 (gardes non gérées) consignées ; cahier des charges v1.23 (sections 3.3, 3.5, 3.6, 3.7, 7, 9, 11 et 13). Documentation uniquement, aucun code modifié.
+- **Branche** : docs/d040-d042-remuneration-ri
+- **Décisions liées** : D-040, D-041, D-042
 
 ### 17/11/2026 — J3 · étape 3.4 terminée : écran Rémunération et case « Est une intervention » (J3 terminé)
 - **Fait** : écran Rémunération `/remuneration` (`src/features/remuneration/RemunerationScreen.tsx`) : vues « Semaine », « Mois » (par défaut) et « Historique », précédent / suivant, vue, période et mode dans l'adresse (`?vue=historique&mode=annee&periode=2026`), valeurs invalides ignorées. Semaine : total dépliable par catégorie puis par nature, activités qui commencent dans la semaine (montant ou « — » avec l'étiquette d'anomalie, lien de modification). Mois : total, écart avec le mois précédent (« +42,50 € (+8 %) par rapport à octobre », « — » si le mois précédent vaut 0 €), une ligne par semaine ISO. Historique : « 12 derniers mois » et « Année civile » (total annuel, mois futurs vides), graphique en barres Recharts empilées par catégorie avec légende, tableau mois / total / écart, toucher un mois ouvre la vue Mois. Bandeau d'anomalie, mention des astreintes à cheval (« montant compté sur la période de début »), « Montants indicatifs, calculés à partir du référentiel. ». Entrée « Rémunération » du menu après « Astreintes ». Administration › Natures : case « Est une intervention » (toujours modifiable), exclusion avec « Est une astreinte » et son explication, refus de la base traduit par le même message, mention « Intervention » dans la liste. Composant commun `DetailRemuneration` (accueil et rémunération) ; données du graphique et anomalies de l'historique dans `src/data/restitutions.ts` ; textes de l'écart dans `src/lib/textes.ts`. Dépendance ajoutée : `recharts` 3.10.1 (stack imposée). Tests : `npm run test` (364), `npm run test:rls` (85), `npm run test:e2e` (102, dont 12 nouveaux dans `tests/e2e/remuneration.spec.ts`, parcours a à f sur ordinateur et Pixel 7), `npm run lint` et `npm run build` sans erreur (avertissement de Vite : fichier JavaScript principal de 1,09 Mo, 317 ko compressé). Vérification visuelle du graphique sur téléphone simulé (375 × 812).
