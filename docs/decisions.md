@@ -516,3 +516,43 @@
   - Dépendance : `recharts` 3.10.1 (stack imposée). Le fichier JavaScript principal atteint 1,09 Mo (317 ko compressé) et Vite le signale ; un découpage (chargement différé de l'écran Rémunération) pourra être envisagé au J4.
 - **Conséquences** : `src/features/remuneration/`, `src/features/admin/`, `src/components/restitutions.tsx`, `src/features/accueil/`, `src/data/restitutions.ts`, `src/lib/`, `src/routes/adresses.ts`, `src/App.tsx`, `src/components/EnTete.tsx`, `package.json`, `tests/e2e/`. Aucun impact métier.
 - **Statut** : validée
+
+## D-040 — Règles de calcul de la rémunération (règlement intérieur du SDIS)
+- **Date** : 01/12/2026
+- **Origine** : projet Claude
+- **Contexte** : le porteur a fourni le règlement intérieur du SDIS du Nord, édition février 2014 (section VII, p. 40 à 42), qu'il désigne comme seule référence pour la rémunération. Le calcul « durée × taux horaire par grade et par nature » (section 3.5) ne le respecte pas (majorations de nuit, de dimanche, première heure due). Points ouverts de la section 11 sur les majorations et l'arrondi.
+- **Décision** :
+  - Source unique des règles : règlement intérieur, édition février 2014. Le tarif de base par grade et le taux d'astreinte, qu'il ne chiffre pas, sont saisis par l'administrateur dans le référentiel (D-041), jamais codés en dur.
+  - Interventions (p. 40, art. 23) : tarif A (coefficient du code A) de 7 h à 22 h ; tarif B de 22 h à 7 h, tous les jours ; tarif C de 7 h à 22 h le dimanche et les jours fériés. Pas de cumul : la nuit relève toujours du tarif B.
+  - Une intervention à cheval sur 7 h ou 22 h est découpée par tranche, chaque tranche à son tarif ; le jour (dimanche, férié) s'apprécie pour chaque tranche, en heure de Paris.
+  - Durée payée d'une intervention (p. 40, art. 24) : la première heure est due ; au-delà, tout quart d'heure commencé est dû. Durée payée = max(60 min, durée réelle arrondie au quart d'heure supérieur). Le temps ajouté est payé au tarif de la tranche où l'intervention commence. Les durées affichées et la déduction sur les astreintes restent les durées réelles.
+  - Astreintes (p. 40, art. 25) : durée nette (règle de déduction inchangée, section 3.4) × tarif de base × taux d'astreinte, tous les jours, sans majoration.
+  - Autres natures : durée réelle × tarif de base × coefficient du code de tarif choisi pour la nature (par exemple D pour manœuvres, stages, tâches administratives ; A pour un formateur, p. 41 et 42).
+  - Jours fériés : les 11 jours fériés légaux nationaux, calculés pour chaque année (1er janvier, lundi de Pâques, 1er mai, 8 mai, Ascension, lundi de Pentecôte, 14 juillet, 15 août, 1er novembre, 11 novembre, 25 décembre).
+  - Les plages horaires (7 h / 22 h) et la liste des jours fériés sont des règles écrites dans le moteur de calcul, testées et documentées ; les modifier demande une nouvelle décision.
+  - Le tarif de base et les coefficients appliqués sont ceux en vigueur à la date de début de l'activité, pour le grade de l'utilisateur à cette date (règle inchangée, D-021).
+  - Montant d'une activité : somme exacte de ses tranches, arrondie une seule fois au centime le plus proche (demi vers le haut).
+  - « Taux manquant » (D-011) : aucun grade à la date, aucun tarif de base pour ce grade à la date, aucun coefficient pour un code nécessaire à la date, ou nature à taux fixe sans code de tarif.
+- **Conséquences** : moteur de calcul et tests ; restitutions (détail des montants par tarif) ; cahier des charges v1.23 (sections 3.3, 3.5, 3.6, 3.7, 9, 11 et 13). Remplace l'hypothèse de proratisation à la minute pour les interventions (section 11). D-033 (rattachement des montants) inchangée.
+- **Statut** : intégrée au cahier des charges v1.23
+
+## D-041 — Modèle du référentiel : tarifs de base et coefficients
+- **Date** : 01/12/2026
+- **Origine** : projet Claude
+- **Contexte** : D-040 exprime tous les montants comme un tarif de base par grade multiplié par un coefficient. La table `reference_rates` (taux par grade et par nature) ne permet pas ce calcul. Elle ne contient que des données fictives (aucune mise en production).
+- **Décision** :
+  - Tarif de base par grade (`grade_base_rates` : grade, montant horaire en euros à 2 décimales, positif ou nul, date d'effet ; unicité grade + date d'effet).
+  - Coefficient par code de tarif (`tarif_coefficients` : code parmi A, B, C, D et ASTREINTE, coefficient positif ou nul à 4 décimales, date d'effet ; unicité code + date d'effet). Valeurs du règlement : A = 1 ; B = 2 ; C = 1,5 ; D = 0,75 ; ASTREINTE : saisie par l'administrateur (9 % selon la dernière mention du règlement, p. 40).
+  - Mode de calcul d'une nature : « astreinte » (est_astreinte), « intervention » (est_intervention), sinon « taux fixe » avec un code de tarif (`activity_types.code_tarif`, parmi A, B, C, D) choisi par l'administrateur ; une astreinte ou une intervention n'a pas de code de tarif.
+  - La table `reference_rates` est supprimée.
+  - Règles reconduites sur les nouvelles lignes : date d'effet, « Nouvelle ligne » comme action normale, correction et suppression avec confirmation (D-019, D-020), écriture réservée à l'administrateur, lecture pour tout utilisateur connecté, aucun droit pour anon (D-009).
+- **Conséquences** : migration ; seed ; couche de données ; écrans « Grille de taux » et « Taux de mon grade » à respécifier (docs/specifications_ecrans.md v1.4) ; cahier des charges v1.23 (sections 3.6, 3.7 et 7).
+- **Statut** : intégrée au cahier des charges v1.23
+
+## D-042 — Suppression des gardes
+- **Date** : 01/12/2026
+- **Origine** : projet Claude
+- **Contexte** : le règlement intérieur prévoit des gardes au centre (p. 41, art. 26 : 75 % de jour, 35 % de nuit, interventions déduites). Le porteur décide de ne pas les gérer.
+- **Décision** : l'application ne gère pas les gardes. Seules sont prises en compte les interventions (pendant une astreinte ou en dehors), les astreintes et les autres natures à taux fixe. Aucune nature de type « garde » ; les règles de la p. 41 ne sont pas mises en œuvre.
+- **Conséquences** : seed et jeu de démonstration (nature « Garde » retirée) ; spécifications des écrans v1.4 ; cahier des charges v1.23 (sections 3.3 et 11).
+- **Statut** : intégrée au cahier des charges v1.23

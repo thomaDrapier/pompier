@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.22 |
-| **Date** | 17/11/2026 |
+| **Version** | 1.23 |
+| **Date** | 01/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
 | **Destinataire** | Projet de développement (projet Claude et Claude Code) |
@@ -94,11 +94,12 @@ flowchart LR
 
 ### 3.3 Natures d'activité
 
-Liste fixe, gérée uniquement par l'administrateur dans le référentiel. Liste initiale proposée (à valider) : astreinte, intervention, garde, manœuvre, formation, administratif. Chaque nature possède :
+Liste fixe, gérée uniquement par l'administrateur dans le référentiel. Liste initiale proposée (à valider) : astreinte, intervention (une nature par type d'intervention, D-032), manœuvre, formation, administratif. L'application ne gère pas les gardes : aucune nature de type « garde » (D-042). Chaque nature possède :
 
 - un libellé obligatoire et unique (sans distinction de casse, D-026) et un code court, obligatoire, unique (sans distinction de casse) et modifiable à tout moment ; le code est purement informatif : aucune règle ne s'appuie sur sa valeur (D-023) ;
 - un indicateur « est une astreinte » (c'est lui qui déclenche la règle de déduction). Il n'est modifiable que tant qu'aucune activité n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base. Pour changer de comportement, on crée une nouvelle nature et on archive l'ancienne (D-022) ;
-- un indicateur « est une intervention », qui sert uniquement aux restitutions (comptage et mise en avant des interventions, détail par nature) ; il est modifiable à tout moment et ne peut pas être coché avec « est une astreinte ». Les types d'interventions (par exemple VSAV, FPT, VRID) sont des natures distinctes (D-032) ;
+- un indicateur « est une intervention », qui sert aux restitutions (comptage et mise en avant des interventions, détail par nature) et détermine le mode de calcul « intervention » (D-041) ; il est modifiable à tout moment et ne peut pas être coché avec « est une astreinte ». Les types d'interventions (par exemple VSAV, FPT, VRID) sont des natures distinctes (D-032) ;
+- un mode de calcul, qui découle des indicateurs (D-041) : « astreinte » si la nature est une astreinte, « intervention » si elle est une intervention, sinon « taux fixe ». Une nature à taux fixe porte un code de tarif (`code_tarif`, parmi A, B, C et D) choisi par l'administrateur, par exemple D pour les manœuvres, les stages et les tâches administratives, A pour un formateur (règlement intérieur, p. 41 et 42) ; une astreinte ou une intervention n'a pas de code de tarif. Le calcul de chaque mode est décrit en 3.5 ;
 - un indicateur « actif / archivé » : une nature archivée n'est plus proposée à la saisie d'une nouvelle activité, mais reste visible dans l'historique, conservable en modification d'une activité existante et calculée normalement (D-018).
 
 ### 3.4 Règle de calcul des heures d'astreinte
@@ -134,59 +135,98 @@ gantt
 
 ### 3.5 Calcul de la rémunération
 
-**Montant d'une activité = durée (en heures, au prorata de la minute) × taux horaire applicable.** Pour une astreinte, la durée utilisée est la durée nette (après déduction), et non la durée déclarée.
+**Source des règles (D-040) :** le règlement intérieur du SDIS du Nord, édition février 2014 (section VII, p. 40 à 42), est la seule référence pour la rémunération. Le tarif de base par grade et le taux d'astreinte, qu'il ne chiffre pas, sont saisis par l'administrateur dans le référentiel (3.6, D-041), jamais codés en dur.
 
-**Résolution du taux applicable** pour une activité de nature N, de début D, pour un utilisateur de grade G à la date D :
+**Principe :** chaque montant est le produit d'une durée (en heures), du tarif de base horaire du grade de l'utilisateur et du coefficient d'un code de tarif (A, B, C, D ou ASTREINTE, 3.6). Le calcul dépend du mode de calcul de la nature (3.3).
+
+**Interventions (mode « intervention », règlement p. 40, art. 23 et 24) :**
+
+- **Tarifs :** tarif A (coefficient du code A) de 7 h à 22 h ; tarif B de 22 h à 7 h, tous les jours ; tarif C de 7 h à 22 h le dimanche et les jours fériés. Pas de cumul : la nuit relève toujours du tarif B, y compris un dimanche ou un jour férié.
+- **Découpage par tranche :** une intervention à cheval sur 7 h ou 22 h est découpée en tranches, chaque tranche étant payée à son tarif ; le jour (dimanche, jour férié) s'apprécie pour chaque tranche, en heure de Paris.
+- **Durée payée :** la première heure est due ; au-delà, tout quart d'heure commencé est dû. Durée payée = max(60 min, durée réelle arrondie au quart d'heure supérieur). Le temps ajouté (durée payée moins durée réelle) est payé au tarif de la tranche où l'intervention commence.
+- Les durées affichées et la déduction sur les astreintes (3.4) restent les durées réelles.
+
+**Astreintes (mode « astreinte », règlement p. 40, art. 25) :** montant = durée nette (règle de déduction de 3.4) × tarif de base × coefficient ASTREINTE (taux d'astreinte), tous les jours, sans majoration. La durée utilisée est la durée nette, et non la durée déclarée.
+
+**Autres natures (mode « taux fixe ») :** montant = durée réelle × tarif de base × coefficient du code de tarif choisi pour la nature (par exemple D pour les manœuvres, les stages et les tâches administratives ; A pour un formateur, règlement p. 41 et 42).
+
+**Jours fériés :** les 11 jours fériés légaux nationaux, calculés pour chaque année : 1er janvier, lundi de Pâques, 1er mai, 8 mai, Ascension, lundi de Pentecôte, 14 juillet, 15 août, 1er novembre, 11 novembre, 25 décembre.
+
+**Règles écrites dans le moteur de calcul :** les plages horaires (7 h / 22 h) et la liste des jours fériés sont écrites dans le moteur de calcul, testées et documentées ; les modifier demande une nouvelle décision. Les montants (tarifs de base) et les coefficients restent dans le référentiel.
+
+**Arrondi :** le montant d'une activité est la somme exacte de ses tranches, arrondie une seule fois au centime le plus proche (demi vers le haut).
+
+**Résolution du tarif et des coefficients** pour une activité de nature N, de début D, pour un utilisateur de grade G à la date D :
 
 1. déterminer le grade G de l'utilisateur à la date D (historique des grades) ;
-2. chercher dans le référentiel unique le taux pour (G, N) en vigueur à la date D ;
-3. si aucun taux n'existe : l'activité est enregistrée mais signalée « taux manquant » et exclue des totaux, avec un bandeau d'alerte visible.
+2. chercher dans le référentiel unique le tarif de base de G en vigueur à la date D ;
+3. chercher les coefficients nécessaires en vigueur à la date D : ASTREINTE pour une astreinte ; A, B ou C selon les tranches d'une intervention ; le code de tarif de la nature pour une nature à taux fixe ;
+4. en cas de « taux manquant » : l'activité est enregistrée mais signalée « taux manquant » et exclue des totaux, avec un bandeau d'alerte visible.
 
-**Taux nul (D-027) :** un taux de 0,00 €/h est un taux valide : l'activité a le statut « ok », un montant de 0,00 € et ses durées sont comptées dans les totaux. Un taux négatif est refusé.
+**Cas de « taux manquant » (D-011, D-040) :** aucun grade à la date ; aucun tarif de base pour ce grade à la date ; aucun coefficient à la date pour un code nécessaire ; nature à taux fixe sans code de tarif.
+
+**Valeur nulle (D-027, D-041) :** un tarif de base de 0,00 €/h ou un coefficient de 0 est une valeur valide : l'activité a le statut « ok », un montant de 0,00 € et ses durées sont comptées dans les totaux. Une valeur négative est refusée.
 
 **Statuts d'une activité (D-011) :** chaque activité a un seul statut : « ok », « taux manquant » ou « chevauchement d'astreintes » (3.4). Si une astreinte est à la fois en chevauchement et sans taux, « chevauchement d'astreintes » l'emporte. Pour une activité en anomalie, les durées et, s'il existe, le taux restent affichés, mais le montant n'est pas calculé. La déduction d'une activité sur une astreinte ne dépend pas de son taux : une activité en « taux manquant » est quand même déduite. Les totaux, durées comme montants, ne comptent que les activités au statut « ok » ; les durées d'astreinte y sont totalisées à part, avec un détail par nature. Exception (D-034) : le nombre d'interventions compte toutes les interventions, quel que soit leur statut ; celles en anomalie sont identifiables visuellement. Exception (D-035) : les totaux de durées d'astreinte comptent aussi les astreintes en « taux manquant » ; celles en « chevauchement d'astreintes » restent exclues.
 
-Les taux sont fixés pour tous les agents : aucun utilisateur ne peut les modifier ni créer de taux personnalisé.
+Les tarifs de base et les coefficients sont fixés pour tous les agents : aucun utilisateur ne peut les modifier ni créer de tarif ou de coefficient personnalisé.
 
-*Figure 3 — Résolution du taux horaire applicable à une activité*
+*Figure 3 — Calcul du montant d'une activité*
 
 ```mermaid
 flowchart TD
-    A["Activité : nature N, début D"] --> B["Grade G de l'utilisateur à la date D"]
-    B --> C{"Taux (G, N) du référentiel<br/>en vigueur à la date D ?"}
-    C -- oui --> D["<b>Montant</b><br/>durée × taux<br/>(astreinte : durée nette)"]
-    C -- non --> E["<b>Taux manquant</b><br/>Alerte visible<br/>activité exclue des totaux"]
-    style D fill:#DFF0E0,stroke:#2E7D32
+    A["Activité : nature N, début D"] --> B{"Grade G de l'utilisateur<br/>à la date D ?"}
+    B -- non --> E["<b>Taux manquant</b><br/>Alerte visible<br/>activité exclue des totaux"]
+    B -- oui --> C{"Tarif de base de G<br/>en vigueur à la date D ?"}
+    C -- non --> E
+    C -- oui --> M{"Mode de calcul<br/>de la nature N"}
+    M -- astreinte --> AS["Durée nette<br/>× coefficient ASTREINTE"]
+    M -- intervention --> IN["Tranches A · B · C<br/>(7 h / 22 h, dimanche, jour férié)<br/>Durée payée : 1re heure due,<br/>puis quart d'heure commencé"]
+    M -- taux fixe --> TF{"Code de tarif<br/>de la nature ?"}
+    TF -- non --> E
+    TF -- oui --> TFC["Durée réelle<br/>× coefficient du code"]
+    AS --> K{"Coefficients nécessaires<br/>en vigueur à la date D ?"}
+    IN --> K
+    TFC --> K
+    K -- non --> E
+    K -- oui --> R["<b>Montant</b><br/>somme exacte des tranches × tarif de base,<br/>arrondie une fois au centime"]
+    style R fill:#DFF0E0,stroke:#2E7D32
     style E fill:#F8DEDC,stroke:#B3261E
 ```
 
-**Taux avec dates d'effet :** chaque taux du référentiel et chaque ligne de l'historique de grades d'un utilisateur possède une date d'effet. Le taux est choisi à la date de début de l'activité, pour le grade de l'utilisateur à cette date. Un taux ou un grade dont la date d'effet est future ne modifie aucun montant passé. Les montants n'étant jamais stockés, les montants passés ne changent que par un acte explicite : ajout d'un taux avec une date d'effet passée (D-020), correction ou suppression d'une ligne de taux (D-019), ajout, correction ou suppression d'une ligne de l'historique de grades avec une date d'effet passée (D-021).
+**Dates d'effet :** chaque tarif de base, chaque coefficient et chaque ligne de l'historique de grades d'un utilisateur possède une date d'effet. Le tarif de base et les coefficients appliqués sont ceux en vigueur à la date de début de l'activité, pour le grade de l'utilisateur à cette date (D-021, D-040). Un tarif de base, un coefficient ou un grade dont la date d'effet est future ne modifie aucun montant passé. Les montants n'étant jamais stockés, les montants passés ne changent que par un acte explicite : ajout d'un tarif de base ou d'un coefficient avec une date d'effet passée (D-020), correction ou suppression d'une telle ligne (D-019), ajout, correction ou suppression d'une ligne de l'historique de grades avec une date d'effet passée (D-021).
 
-**Exemple chiffré** (taux fictifs, à ne pas reprendre) :
+**Exemple chiffré** (tarif de base et coefficient ASTREINTE fictifs, à ne pas reprendre : tarif de base 10,00 €/h ; coefficients A = 1, B = 2, C = 1,5, D = 0,75, ASTREINTE = 0,09) :
 
-| Activité | Durée retenue | Taux (fictif) | Montant |
-|---|---|---|---|
-| Astreinte 08h00–12h00 (nette) | 3 h 15 | 2,00 €/h | 6,50 € |
-| Intervention 08h00–08h45 | 0 h 45 | 12,00 €/h | 9,00 € |
-| **Total de la demi-journée** | | | **15,50 €** |
+| Activité | Tarif | Durée payée | Calcul | Montant |
+|---|---|---|---|---|
+| Vendredi 26/06/2026, astreinte 08h00–12h00 | ASTREINTE | 3 h 15 (durée nette) | 3,25 h × 10,00 € × 0,09 = 2,925 € | 2,93 € |
+| Vendredi 26/06/2026, intervention 08h00–08h45 | A | 1 h 00 (0 h 45 réelles : première heure due) | 1 h × 10,00 € × 1 | 10,00 € |
+| Vendredi 26/06/2026, intervention 14h05–15h22 | A | 1 h 30 (1 h 17 réelles : quart d'heure commencé dû) | 1,5 h × 10,00 € × 1 | 15,00 € |
+| Dimanche 28/06/2026, intervention 21h50–22h20 | C puis B | 1 h 00 (0 h 30 réelles) : tranche C 0 h 10 + 0 h 30 ajoutées au tarif de la tranche de début ; tranche B 0 h 20 | 40/60 h × 10,00 € × 1,5 + 20/60 h × 10,00 € × 2 = 10,00 € + 6,666… € | 16,67 € |
+| Lundi 29/06/2026, manœuvre 09h00–11h00 (taux fixe, code D) | D | 2 h 00 (durée réelle) | 2 h × 10,00 € × 0,75 | 15,00 € |
+
+L'astreinte nette (3 h 15, exemple de référence de 3.4) est calculée avec la durée réelle de l'intervention de 08h00 (0 h 45), et non avec sa durée payée (1 h 00). Le montant de l'intervention du dimanche n'est arrondi qu'une fois, après la somme de ses tranches.
 
 ### 3.6 Référentiel unique (espace administrateur)
 
 - Création, modification, archivage et réactivation des grades (libellé obligatoire et unique sans distinction de casse, ordre hiérarchique, actif / archivé) (D-024).
 - Création, modification, archivage et réactivation des natures d'activité (voir 3.3).
-- Un grade ou une nature ne peut être supprimé que s'il n'a jamais servi (aucune activité, aucun taux, aucun historique de grade) ; sinon il est archivé. L'archivage n'a aucun effet sur le calcul (D-018).
-- Grille de taux : un taux horaire par couple (grade × nature), avec date d'effet et historique consultable.
+- Un grade ou une nature ne peut être supprimé que s'il n'a jamais servi (aucune activité, aucun tarif de base, aucun historique de grade) ; sinon il est archivé. L'archivage n'a aucun effet sur le calcul (D-018).
+- Tarifs de base (D-041) : un montant horaire par grade, en euros à 2 décimales, positif ou nul, avec date d'effet et historique consultable ; une seule ligne par grade et par date d'effet.
+- Coefficients (D-041) : un coefficient par code de tarif (A, B, C, D et ASTREINTE), positif ou nul, à 4 décimales, avec date d'effet et historique consultable ; une seule ligne par code et par date d'effet. Valeurs du règlement intérieur : A = 1 ; B = 2 ; C = 1,5 ; D = 0,75 ; ASTREINTE : taux d'astreinte saisi par l'administrateur (9 % selon la dernière mention du règlement, p. 40).
+- Code de tarif des natures à taux fixe (A, B, C ou D), choisi par l'administrateur (3.3).
 - Gestion des utilisateurs : création, désactivation, rôle.
-- Le référentiel est unique et commun à tous les utilisateurs : aucun agent ne peut modifier un taux ni créer de taux personnalisé.
-- Un changement de barème se fait en ajoutant une nouvelle ligne avec sa date d'effet (« Nouveau taux »), jamais en écrasant l'ancienne, afin de préserver l'historique.
-- La date d'effet d'un nouveau taux peut être future (sans confirmation) ou passée, c'est-à-dire antérieure ou égale à la date du jour (effet rétroactif). Dans ce cas, une confirmation prévient que les montants des activités à partir de cette date seront recalculés (D-020).
-- Pour corriger une erreur de saisie, l'administrateur peut modifier le taux horaire ou la date d'effet d'une ligne (« Corriger »), ou la supprimer. Une confirmation prévient que les montants des activités concernées seront recalculés ; après une suppression, elles reprennent le taux précédent ou passent en « taux manquant ». Ces opérations ne sont pas tracées (D-019).
+- Le référentiel est unique et commun à tous les utilisateurs : aucun agent ne peut modifier un tarif de base ou un coefficient, ni en créer de personnalisé. Écriture réservée à l'administrateur, lecture pour tout utilisateur connecté, aucun droit pour un visiteur non connecté (D-009, D-041).
+- Un changement de barème (tarif de base ou coefficient) se fait en ajoutant une nouvelle ligne avec sa date d'effet (« Nouvelle ligne », action normale), jamais en écrasant l'ancienne, afin de préserver l'historique.
+- La date d'effet d'une nouvelle ligne peut être future (sans confirmation) ou passée, c'est-à-dire antérieure ou égale à la date du jour (effet rétroactif). Dans ce cas, une confirmation prévient que les montants des activités à partir de cette date seront recalculés (D-020).
+- Pour corriger une erreur de saisie, l'administrateur peut modifier le montant, le coefficient ou la date d'effet d'une ligne (« Corriger »), ou la supprimer. Une confirmation prévient que les montants des activités concernées seront recalculés ; après une suppression, elles reprennent la ligne précédente ou passent en « taux manquant ». Ces opérations ne sont pas tracées (D-019).
 
 ### 3.7 Paramètres utilisateur
 
 - Grade actuel, avec historique (promotions) et date d'effet ; une seule ligne par date d'effet (D-028).
-- Consultation, en lecture seule, des taux du référentiel applicables à son grade (transparence du calcul).
-- Aucun taux n'est modifiable par l'utilisateur.
+- Consultation, en lecture seule, du tarif de base de son grade et des coefficients du référentiel (transparence du calcul, D-041).
+- Aucun tarif de base ni aucun coefficient n'est modifiable par l'utilisateur.
 
 ### 3.8 Visualisations et restitutions
 
@@ -319,7 +359,7 @@ flowchart TB
 
 ## 7. Modèle de données (proposition)
 
-Le modèle comporte 6 tables. Le référentiel est unique et commun à tous : il n'existe aucune table de taux personnalisés. Il se compose des tables `grades`, `activity_types` et `reference_rates`, que seul l'administrateur peut modifier.
+Le modèle comporte 7 tables. Le référentiel est unique et commun à tous : il n'existe aucune table de taux personnalisés. Il se compose des tables `grades`, `activity_types`, `grade_base_rates` et `tarif_coefficients`, que seul l'administrateur peut modifier. La table `reference_rates` (taux par grade et par nature) est supprimée (D-041).
 
 *Figure 5 — Schéma des tables et de leurs relations. Les montants et durées nettes d'astreinte sont calculés à la lecture, jamais stockés.*
 
@@ -328,8 +368,7 @@ erDiagram
     profiles ||--o{ activities : "saisit"
     profiles ||--o{ user_grade_history : "a pour grades"
     grades ||--o{ user_grade_history : "attribué"
-    grades ||--o{ reference_rates : "tarifé"
-    activity_types ||--o{ reference_rates : "tarifé"
+    grades ||--o{ grade_base_rates : "tarifé"
     activity_types ||--o{ activities : "nature de"
 
     profiles {
@@ -354,6 +393,7 @@ erDiagram
         text libelle
         boolean est_astreinte
         boolean est_intervention
+        text code_tarif
         boolean actif
         int ordre
     }
@@ -369,11 +409,16 @@ erDiagram
         int ordre
         boolean actif
     }
-    reference_rates {
+    grade_base_rates {
         uuid id PK
         uuid grade_id FK
-        uuid activity_type_id FK
-        numeric taux_horaire
+        numeric montant_horaire
+        date date_effet
+    }
+    tarif_coefficients {
+        uuid id PK
+        text code
+        numeric coefficient
         date date_effet
     }
 ```
@@ -384,14 +429,15 @@ erDiagram
 |---|---|---|
 | `profiles` | Un utilisateur | id (lié au compte d'authentification), nom_affichage, role (user \| admin), actif |
 | `grades` | Référentiel : les grades | id, libelle, ordre, actif |
-| `activity_types` | Référentiel : les natures d'activité | id, code, libelle, est_astreinte (booléen), est_intervention (booléen), actif, ordre |
-| `reference_rates` | Référentiel : taux horaire par grade et par nature | id, grade_id, activity_type_id, taux_horaire (2 décimales), date_effet |
+| `activity_types` | Référentiel : les natures d'activité | id, code, libelle, est_astreinte (booléen), est_intervention (booléen), code_tarif (A, B, C ou D ; seulement pour une nature à taux fixe), actif, ordre |
+| `grade_base_rates` | Référentiel : tarif de base horaire par grade (D-041) | id, grade_id, montant_horaire (euros, 2 décimales), date_effet |
+| `tarif_coefficients` | Référentiel : coefficient par code de tarif (D-041) | id, code (A, B, C, D ou ASTREINTE), coefficient (4 décimales), date_effet |
 | `user_grade_history` | Grade d'un utilisateur au fil du temps | id, user_id, grade_id, date_effet |
 | `activities` | Les activités saisies | id, user_id, activity_type_id, debut (timestamptz), fin (timestamptz), note (facultatif), cree_le, modifie_le |
 
-**Contraintes :** fin > début ; unicité des taux sur (grade, nature, date d'effet) ; unicité du code des natures, sans distinction de casse ; unicité du libellé des grades, sans distinction de casse (D-024) ; unicité du libellé des natures, sans distinction de casse (D-026) ; taux horaire positif ou nul (D-027) ; unicité de la date d'effet dans l'historique de grades d'un utilisateur (D-028) ; une nature n'est pas à la fois astreinte et intervention (D-032) ; index sur (user_id, début).
+**Contraintes :** fin > début ; unicité des tarifs de base sur (grade, date d'effet) et des coefficients sur (code, date d'effet) (D-041) ; code d'un coefficient parmi A, B, C, D et ASTREINTE ; code de tarif d'une nature parmi A, B, C et D, absent pour une astreinte ou une intervention (D-041) ; unicité du code des natures, sans distinction de casse ; unicité du libellé des grades, sans distinction de casse (D-024) ; unicité du libellé des natures, sans distinction de casse (D-026) ; tarif de base et coefficient positifs ou nuls (D-027, D-041) ; unicité de la date d'effet dans l'historique de grades d'un utilisateur (D-028) ; une nature n'est pas à la fois astreinte et intervention (D-032) ; index sur (user_id, début).
 
-**Sécurité (Row Level Security) :** un utilisateur ne lit et n'écrit que ses lignes dans `activities` et `user_grade_history` ; le référentiel est en lecture seule pour tous ; son écriture est réservée à l'administrateur.
+**Sécurité (Row Level Security) :** un utilisateur ne lit et n'écrit que ses lignes dans `activities` et `user_grade_history` ; le référentiel (dont `grade_base_rates` et `tarif_coefficients`) est en lecture seule pour tout utilisateur connecté, sans aucun droit pour un visiteur non connecté (D-009) ; son écriture est réservée à l'administrateur.
 
 Les montants et durées nettes sont calculés, pas stockés, afin de rester cohérents après toute modification de saisie. Les dates d'effet protègent l'historique.
 
@@ -415,9 +461,15 @@ Cette section donne la liste des écrans. Le détail de chaque écran fait l'obj
 - L'exemple du 26/06/2026 (astreinte 08h00–12h00, intervention 08h00–08h45) donne une astreinte nette de 3 h 15.
 - Tous les cas limites listés en 3.4 passent en test unitaire.
 - La saisie d'une astreinte qui chevauche une autre astreinte est refusée, dans l'interface comme dans la base (test automatisé).
-- Le taux appliqué est celui du référentiel en vigueur à la date de début, pour le grade de l'utilisateur à cette date ; à défaut, « taux manquant ».
-- Changer un taux avec une date d'effet future ne modifie pas les montants des activités antérieures.
-- Un utilisateur non administrateur ne peut modifier ni grade du référentiel, ni nature, ni taux (test automatisé).
+- Le tarif de base et les coefficients appliqués sont ceux du référentiel en vigueur à la date de début, pour le grade de l'utilisateur à cette date ; à défaut, « taux manquant » dans chacun des cas de 3.5 (aucun grade, aucun tarif de base, aucun coefficient pour un code nécessaire, nature à taux fixe sans code de tarif).
+- Majorations des interventions (D-040, tests unitaires) : une intervention entre 7 h et 22 h est payée au tarif A un jour ordinaire et au tarif C un dimanche ou un jour férié ; entre 22 h et 7 h, elle est payée au tarif B tous les jours, dimanche et jours fériés compris (pas de cumul).
+- Découpage (D-040, tests unitaires) : une intervention à cheval sur 7 h ou 22 h est découpée en tranches payées chacune à son tarif ; le jour (dimanche, jour férié) est apprécié pour chaque tranche en heure de Paris, y compris lors d'un changement d'heure.
+- Jours fériés (D-040, tests unitaires) : les 11 jours fériés légaux nationaux sont reconnus sur plusieurs années, y compris les jours mobiles (lundi de Pâques, Ascension, lundi de Pentecôte).
+- Première heure et quart d'heure (D-040, tests unitaires) : une intervention de moins d'une heure est payée une heure ; au-delà, tout quart d'heure commencé est payé ; le temps ajouté est payé au tarif de la tranche de début ; les durées affichées et la déduction sur les astreintes restent les durées réelles.
+- Une astreinte est payée durée nette × tarif de base × coefficient ASTREINTE, sans majoration ; une nature à taux fixe, durée réelle × tarif de base × coefficient de son code de tarif.
+- Le montant d'une activité est arrondi une seule fois au centime, demi vers le haut ; l'exemple chiffré de 3.5 donne les montants indiqués.
+- Changer un tarif de base ou un coefficient avec une date d'effet future ne modifie pas les montants des activités antérieures.
+- Un utilisateur non administrateur ne peut modifier ni grade du référentiel, ni nature, ni tarif de base, ni coefficient (test automatisé).
 - Deux utilisateurs ne peuvent jamais lire les données l'un de l'autre (test automatisé sur les règles de sécurité).
 - Une sauvegarde complète exportée se restaure correctement sur une base vide.
 - L'application est installable sur Android et iOS, et obtient un bon score PWA dans Lighthouse.
@@ -457,9 +509,11 @@ flowchart LR
 
 - Liste définitive des natures d'activité et lesquelles sont considérées comme « astreinte ». Interventions : une nature par type d'engin (VSAV, FPT, VRID), D-032.
 - ~~Qui renseigne le grade d'un utilisateur et ses promotions~~ : tranché par D-017, c'est l'utilisateur lui-même.
-- Règle d'arrondi : proratisation à la minute avec arrondi au centime par activité (hypothèse retenue), ou arrondi réglementaire du SDIS.
+- ~~Gardes au centre~~ : hors périmètre, l'application ne gère pas les gardes (D-042).
+- ~~Règle d'arrondi~~ : tranchée par D-040 (interventions : première heure due, puis tout quart d'heure commencé ; montant d'une activité arrondi une seule fois au centime, demi vers le haut). La proratisation à la minute ne s'applique plus aux interventions.
 - Rattachement des montants d'une activité à cheval sur deux périodes, et taux d'une activité qui traverse une date de changement de taux ou de grade : règle provisoire (D-033), à revoir avant le J5, si possible avec une règle du SDIS.
-- Existence de plafonds, majorations (nuit, jours fériés), forfaits par intervention ou autres règles propres au SDIS qui ne seraient pas de simples taux horaires.
+- ~~Majorations (nuit, dimanche, jours fériés)~~ : tranchées par D-040 (tarifs A, B et C du règlement intérieur, édition février 2014).
+- Existence de plafonds, forfaits par intervention ou autres règles propres au SDIS qui ne seraient pas de simples taux horaires : le règlement intérieur (D-040) est désormais la seule référence.
 - Traitement des montants affichés (bruts, indicatifs) et information éventuelle sur leur régime fiscal et social : à vérifier auprès du SDIS, l'application n'en fait pas de calcul.
 - Revérification des limites de l'offre gratuite Supabase au moment de la mise en production.
 - Mode de création des comptes des collègues (invitation par l'administrateur recommandée).
@@ -528,3 +582,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.20 | 17/11/2026 | Intégration de la décision D-033 : durées d'astreinte ventilées par découpage exact aux limites de période ; montants rattachés à la période de début (provisoire, à revoir avant le J5). Sections 3.8 et 11 mises à jour. |
 | 1.21 | 17/11/2026 | Intégration de la décision D-034 : le nombre d'interventions compte aussi les interventions en anomalie, signalées visuellement ; durées et montants restent exclus des totaux. Sections 3.5 et 3.8 mises à jour. |
 | 1.22 | 17/11/2026 | Intégration de la décision D-035 : les totaux de durées d'astreinte comptent les astreintes en « taux manquant » (accueil, écran Astreintes, liste des activités) ; le chevauchement reste exclu. Sections 3.5 et 3.8 mises à jour. |
+| 1.23 | 01/12/2026 | Intégration des décisions D-040 (règles de calcul du règlement intérieur), D-041 (tarifs de base et coefficients) et D-042 (suppression des gardes). Sections 3.3, 3.5, 3.6, 3.7, 7, 9 et 11 mises à jour. |
