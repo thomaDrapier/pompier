@@ -51,17 +51,37 @@ isOneToOne: false
                   ]
                 },"activity_types": {
                   Row: {
-                    "actif": boolean,"code": string,"est_astreinte": boolean,"est_intervention": boolean,"id": string,"libelle": string,"ordre": number
+                    "actif": boolean,"code": string,"code_tarif": string | null,"est_astreinte": boolean,"est_intervention": boolean,"id": string,"libelle": string,"ordre": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "actif"?: boolean,"code": string,"est_astreinte"?: boolean,"est_intervention"?: boolean,"id"?: string,"libelle": string,"ordre": number
+                    "actif"?: boolean,"code": string,"code_tarif"?: string | null,"est_astreinte"?: boolean,"est_intervention"?: boolean,"id"?: string,"libelle": string,"ordre": number
                   }
                   Update: {
-                    "actif"?: boolean,"code"?: string,"est_astreinte"?: boolean,"est_intervention"?: boolean,"id"?: string,"libelle"?: string,"ordre"?: number
+                    "actif"?: boolean,"code"?: string,"code_tarif"?: string | null,"est_astreinte"?: boolean,"est_intervention"?: boolean,"id"?: string,"libelle"?: string,"ordre"?: number
                   }
                   Relationships: [
                     
+                  ]
+                },"grade_base_rates": {
+                  Row: {
+                    "date_effet": string,"grade_id": string,"id": string,"montant_horaire": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "date_effet": string,"grade_id": string,"id"?: string,"montant_horaire": number
+                  }
+                  Update: {
+                    "date_effet"?: string,"grade_id"?: string,"id"?: string,"montant_horaire"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "grade_base_rates_grade_id_fkey"
+      columns: ["grade_id"]
+isOneToOne: false
+      referencedRelation: "grades"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"grades": {
                   Row: {
@@ -91,31 +111,19 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"reference_rates": {
+                },"tarif_coefficients": {
                   Row: {
-                    "activity_type_id": string,"date_effet": string,"grade_id": string,"id": string,"taux_horaire": number
+                    "code": string,"coefficient": number,"date_effet": string,"id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "activity_type_id": string,"date_effet": string,"grade_id": string,"id"?: string,"taux_horaire": number
+                    "code": string,"coefficient": number,"date_effet": string,"id"?: string
                   }
                   Update: {
-                    "activity_type_id"?: string,"date_effet"?: string,"grade_id"?: string,"id"?: string,"taux_horaire"?: number
+                    "code"?: string,"coefficient"?: number,"date_effet"?: string,"id"?: string
                   }
                   Relationships: [
-                    {
-      foreignKeyName: "reference_rates_activity_type_id_fkey"
-      columns: ["activity_type_id"]
-isOneToOne: false
-      referencedRelation: "activity_types"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "reference_rates_grade_id_fkey"
-      columns: ["grade_id"]
-isOneToOne: false
-      referencedRelation: "grades"
-      referencedColumns: ["id"]
-    }
+                    
                   ]
                 },"user_grade_history": {
                   Row: {

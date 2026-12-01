@@ -1,21 +1,26 @@
-// Point d'entrée du moteur de calcul : durées, taux, montants et totaux.
+// Point d'entrée du moteur de calcul : durées, tarifs, montants et totaux.
 //
 // Module pur : aucune dépendance à React ni à Supabase. Les mêmes entrées
 // donnent toujours les mêmes résultats, rien n'est lu ni écrit ailleurs.
 
+import { ajouterParCodeTarif, rangCode } from './codes-tarif'
 import { calculerDureesAstreinte, detecterChevauchements, plagesAstreinte } from './astreintes'
 import { union } from './intervalles'
 import type { Plage } from './intervalles'
-import { calculerMontantCentimes } from './remuneration'
-import { resoudreTaux } from './taux'
+import { calculerMontant } from './remuneration'
+import { resoudreTarifs } from './taux'
+import { minutesIntervention } from './tranches'
 import type {
   ActiviteDetaillee,
   ActiviteEntree,
+  CodeTarif,
+  DetailTarif,
   HistoriqueGrade,
+  ModeCalcul,
   Nature,
   ResultatActivite,
   StatutActivite,
-  Taux,
+  Tarifs,
   TotalNature,
   Totaux,
 } from './types'
@@ -23,38 +28,72 @@ import type {
 export type {
   ActiviteDetaillee,
   ActiviteEntree,
+  CodeTarif,
+  CodeTarifFixe,
+  Coefficient,
   CompteInterventions,
+  DetailTarif,
   DureesAstreinte,
   HistoriqueGrade,
+  ModeCalcul,
   Nature,
   PlagesActivite,
   ResultatActivite,
   StatutActivite,
-  Taux,
+  TarifBase,
+  Tarifs,
+  TotalCodeTarif,
   TotalNature,
   Totaux,
 } from './types'
 export type { Plage } from './intervalles'
 
+// Jours fériés (D-040), découpage des interventions et montants (D-043).
+export { dimancheDePaques, estJourFerie, joursFeries } from './feries'
+export {
+  codeDeTranche,
+  decouperIntervention,
+  dureePayeeIntervention,
+  minutesIntervention,
+} from './tranches'
+export type { CodeTarifIntervention, MinutesIntervention, Tranche } from './tranches'
+export { calculerMontant } from './remuneration'
+export { CODES_TARIF, ajouterParCodeTarif } from './codes-tarif'
+export type { Montant, TermeMontant } from './remuneration'
+
 // Périodes de Paris et regroupements des restitutions (J3, D-033 à D-035).
 export * from './periodes'
 export * from './regroupement'
 
-// Résolution des lignes datées (grades, taux), réutilisée par l'affichage des
-// historiques et de la grille de taux (src/data/affichage-referentiel.ts).
+// Résolution des lignes datées (grades, tarifs de base, coefficients),
+// réutilisée par l'affichage des historiques (src/data/affichage-referentiel.ts).
 export {
+  coefficientEnVigueur,
+  coefficientsDuCode,
   dateParis,
   estDateEffetPassee,
   gradeEnVigueur,
   ligneEnVigueur,
   prochaineLigne,
+  resoudreTarifs,
   statutLigne,
-  tauxDuCouple,
-  tauxEnVigueur,
+  tarifBaseEnVigueur,
+  tarifsDuGrade,
 } from './taux'
-export type { LigneDatee, StatutLigne } from './taux'
+export type { LigneDatee, StatutLigne, TarifsResolus } from './taux'
 
 const MS_PAR_MINUTE = 60_000
+
+/**
+ * Mode de calcul d'une nature (D-041) : « astreinte », « intervention »,
+ * sinon « taux fixe ». Une nature n'est jamais astreinte et intervention à
+ * la fois (D-032).
+ */
+export function modeCalculDe(nature: Nature): ModeCalcul {
+  if (nature.estAstreinte) return 'astreinte'
+  if (nature.estIntervention) return 'intervention'
+  return 'taux_fixe'
+}
 
 /** Tronque un instant à la minute (D-012) et le renvoie en millisecondes UTC. */
 function tronquerALaMinute(instant: Date): number {
@@ -78,33 +117,73 @@ function plageDe(activite: ActiviteEntree): Plage {
   return { debut, fin }
 }
 
+/** Minutes réelles et payées d'un code de tarif, avant le calcul du montant. */
+interface MinutesCode {
+  code: CodeTarif
+  minutesReelles: number
+  minutesPayees: number
+}
+
+/** Minutes réelles et payées d'une activité, par code de tarif, selon son mode de calcul. */
+function minutesParCode(
+  mode: ModeCalcul,
+  nature: Nature,
+  plage: Plage,
+  dureeNetteMin: number,
+): MinutesCode[] {
+  switch (mode) {
+    case 'astreinte':
+      // Astreinte (règlement p. 40, art. 25) : durée nette × tarif de base ×
+      // taux d'astreinte, tous les jours, sans majoration.
+      return [{ code: 'ASTREINTE', minutesReelles: dureeNetteMin, minutesPayees: dureeNetteMin }]
+    case 'intervention':
+      // Intervention (art. 23 et 24) : tranches A, B, C ; première heure due,
+      // puis tout quart d'heure commencé (src/engine/tranches.ts).
+      return minutesIntervention(plage)
+    case 'taux_fixe':
+      // Autre nature : durée réelle × tarif de base × coefficient de son code.
+      // Sans code de tarif : aucun détail, « taux manquant » (D-040).
+      return nature.codeTarif === null
+        ? []
+        : [{ code: nature.codeTarif, minutesReelles: dureeNetteMin, minutesPayees: dureeNetteMin }]
+  }
+}
+
 /**
- * Calcule, pour chaque activité d'un même utilisateur, ses durées, son taux,
- * son montant et son statut. Les résultats sont dans l'ordre des activités
- * reçues.
+ * Calcule, pour chaque activité d'un même utilisateur, ses durées, ses
+ * tarifs, son montant et son statut. Les résultats sont dans l'ordre des
+ * activités reçues.
  *
  * Règles appliquées :
  * - astreinte : durée nette = sa plage privée de l'union de toutes les
- *   activités qui ne sont pas des astreintes (3.4). La déduction ne dépend pas
- *   du taux : une activité en « taux manquant » est quand même déduite (D-011) ;
+ *   activités qui ne sont pas des astreintes (3.4), sur les durées réelles.
+ *   La déduction ne dépend pas des tarifs : une activité en « taux manquant »
+ *   est quand même déduite (D-011) ;
  * - autre nature : durée déduite = 0, durée nette = durée déclarée (D-011) ;
+ * - montant selon le mode de calcul de la nature (D-040, D-041) : astreinte,
+ *   intervention (tranches et durée payée) ou taux fixe ; somme exacte des
+ *   termes, arrondie une seule fois au centime (src/engine/remuneration.ts) ;
+ * - tarif de base et coefficients en vigueur à la date de début, pour le
+ *   grade de l'utilisateur à cette date (D-021, D-040) ;
+ * - « taux manquant » (D-040) : aucun grade, aucun tarif de base, aucun
+ *   coefficient pour un code nécessaire, ou nature à taux fixe sans code ;
  * - deux astreintes qui se chevauchent sont en anomalie « chevauchement
  *   d'astreintes » (D-010), qui l'emporte sur « taux manquant » (D-011) ;
- * - une activité en anomalie garde ses durées et son taux s'il existe, mais
- *   son montant n'est pas calculé (D-011).
+ * - une activité en anomalie garde ses durées, son détail en minutes et son
+ *   tarif de base s'il existe, mais son montant n'est pas calculé (D-011).
  *
  * @param activites activités d'un seul utilisateur
  * @param natures natures du référentiel
  * @param historiqueGrades historique des grades de cet utilisateur
- * @param taux taux du référentiel unique
+ * @param tarifs tarifs de base et coefficients du référentiel unique
  */
 export function calculerActivites(
   activites: readonly ActiviteEntree[],
   natures: readonly Nature[],
   historiqueGrades: readonly HistoriqueGrade[],
-  taux: readonly Taux[],
+  tarifs: Tarifs,
 ): ResultatActivite[] {
-  return calculerActivitesDetaillees(activites, natures, historiqueGrades, taux).map(
+  return calculerActivitesDetaillees(activites, natures, historiqueGrades, tarifs).map(
     ({ resultat }) => resultat,
   )
 }
@@ -120,7 +199,7 @@ export function calculerActivitesDetaillees(
   activites: readonly ActiviteEntree[],
   natures: readonly Nature[],
   historiqueGrades: readonly HistoriqueGrade[],
-  taux: readonly Taux[],
+  tarifs: Tarifs,
 ): ActiviteDetaillee[] {
   const naturesParId = new Map(natures.map((nature) => [nature.id, nature]))
 
@@ -153,28 +232,62 @@ export function calculerActivitesDetaillees(
       ? plagesAstreinte(plage, autres)
       : { declaree: { ...plage }, deduites: [], nettes: [{ ...plage }] }
 
-    // Le taux est choisi à la date de début de l'activité (3.5).
-    const centimesParHeure = resoudreTaux(activite.debut, nature.id, historiqueGrades, taux)
+    const modeCalcul = modeCalculDe(nature)
+    const minutes = minutesParCode(modeCalcul, nature, plage, durees.dureeNetteMin).toSorted(
+      (a, b) => rangCode(a.code) - rangCode(b.code),
+    )
+    // Durée payée : celle de l'intervention (D-040) ; sinon la durée nette.
+    const dureePayeeMin =
+      modeCalcul === 'intervention'
+        ? minutes.reduce((total, detail) => total + detail.minutesPayees, 0)
+        : durees.dureeNetteMin
+
+    // Tarif de base et coefficients en vigueur à la date de début (3.5).
+    const resolus = resoudreTarifs(
+      activite.debut,
+      minutes.map(({ code }) => code),
+      historiqueGrades,
+      tarifs,
+    )
+    const centimesParHeure = resolus.centimesParHeure
+    const coefficientsComplets = minutes.every(({ code }) => resolus.coefficients.get(code) != null)
+    const tarifsComplets = centimesParHeure !== null && minutes.length > 0 && coefficientsComplets
 
     let statut: StatutActivite = 'ok'
     if (enChevauchement.has(activite.id)) {
       statut = 'chevauchement_astreintes'
-    } else if (centimesParHeure === null) {
+    } else if (!tarifsComplets) {
       statut = 'taux_manquant'
     }
 
-    const montantCentimes =
-      statut === 'ok' && centimesParHeure !== null
-        ? calculerMontantCentimes(durees.dureeNetteMin, centimesParHeure)
-        : null
+    let montantCentimes: number | null = null
+    let detailTarifs: DetailTarif[] = minutes.map((detail) => ({ ...detail, montantCentimes: null }))
+    if (statut === 'ok' && centimesParHeure !== null) {
+      const montant = calculerMontant(
+        minutes.map(({ code, minutesPayees }) => ({
+          code,
+          minutesPayees,
+          dixMilliemes: resolus.coefficients.get(code) ?? 0,
+        })),
+        centimesParHeure,
+      )
+      montantCentimes = montant.totalCentimes
+      detailTarifs = minutes.map((detail, index) => ({
+        ...detail,
+        montantCentimes: montant.parts[index].montantCentimes,
+      }))
+    }
 
     return {
       resultat: {
         id: activite.id,
         natureId: nature.id,
         estAstreinte: nature.estAstreinte,
+        modeCalcul,
         ...durees,
-        centimesParHeure,
+        dureePayeeMin,
+        tarifBaseCentimesParHeure: centimesParHeure,
+        detailTarifs,
         montantCentimes,
         statut,
       },
@@ -185,8 +298,8 @@ export function calculerActivitesDetaillees(
 
 /**
  * Totalise des résultats (liste des activités, cahier des charges 3.5).
- * - Montants, nombre « ok » et détail par nature : activités au statut « ok »
- *   seulement (D-011).
+ * - Montants, nombre « ok », détail par nature et par code de tarif :
+ *   activités au statut « ok » seulement (D-011).
  * - Durées d'astreinte : astreintes « ok » et « taux manquant » (D-035) ;
  *   celles en « chevauchement d'astreintes » restent exclues (D-010).
  * - Interventions : toutes, quel que soit leur statut, avec le nombre en
@@ -206,6 +319,7 @@ export function totaliser(
     montantCentimes: 0,
     astreintes: { dureeDeclareeMin: 0, dureeDeduiteMin: 0, dureeNetteMin: 0 },
     parNature: [],
+    parCodeTarif: [],
     nbOk: 0,
     interventions: { nombre: 0, enAnomalie: 0 },
     anomalies: { taux_manquant: 0, chevauchement_astreintes: 0 },
@@ -245,6 +359,8 @@ export function totaliser(
     // Durée retenue : nette pour une astreinte, déclarée sinon (égales hors astreinte).
     detail.dureeRetenueMin += resultat.dureeNetteMin
     detail.montantCentimes += montant
+
+    ajouterParCodeTarif(totaux.parCodeTarif, resultat)
   }
 
   return totaux

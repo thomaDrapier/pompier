@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { cleMois, moisDeLAnnee, moisGlissants } from '@/engine'
+import { versTarifs } from '@/data/conversions'
 import type { Periode } from '@/data/periode'
 import {
   calculerDetaille,
@@ -57,7 +58,7 @@ function useRestitution<T>(
         activites.data,
         referentiel.data.natures,
         historique.data,
-        referentiel.data.taux,
+        versTarifs(referentiel.data.tarifsBase, referentiel.data.coefficients),
       )
       return { donnees: restituer(calcul), enChargement: false, erreur: null }
     } catch (erreur) {

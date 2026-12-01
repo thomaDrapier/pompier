@@ -7,7 +7,9 @@ import {
   ErreurAstreinteVerrouillee,
   ErreurDejaServi,
   ErreurDoublon,
-  ErreurTauxNegatif,
+  ErreurCodeTarifInterdit,
+  ErreurCodeTarifInvalide,
+  ErreurValeurNegative,
 } from '@/data/erreurs'
 import { formaterJour } from '@/lib/formats'
 import { MESSAGES_COMMUNS } from '@/lib/messages'
@@ -60,7 +62,12 @@ export function messageErreur(erreur: unknown, objet?: ObjetSuppression): string
   }
   if (erreur instanceof ErreurAstreinteVerrouillee) return MESSAGES.astreinteVerrouillee
   if (erreur instanceof ErreurAstreinteEtIntervention) return MESSAGES.astreinteEtIntervention
-  if (erreur instanceof ErreurDoublon || erreur instanceof ErreurTauxNegatif) {
+  if (
+    erreur instanceof ErreurDoublon ||
+    erreur instanceof ErreurValeurNegative ||
+    erreur instanceof ErreurCodeTarifInvalide ||
+    erreur instanceof ErreurCodeTarifInterdit
+  ) {
     return erreur.message
   }
   return MESSAGES.erreurServeur

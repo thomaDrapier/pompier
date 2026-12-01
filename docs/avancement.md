@@ -4,9 +4,13 @@
 
 ## État actuel (mis à jour le 01/12/2026)
 - **En cours** : J3 · étape 3.5 (corrections avant le J4).
-- **Dernière étape terminée** : D-040 à D-042 (rémunération selon le règlement intérieur, tarifs de base et coefficients, suppression des gardes) ; cahier des charges v1.23.
-- **Prochaine action** : étape 3.6, refonte du référentiel et du moteur (consigne fournie par le projet Claude), puis spécifications des écrans v1.4.
+- **Dernière étape terminée** : J3 · étape 3.6 — référentiel (tarifs de base, coefficients, code de tarif) et moteur de calcul selon le règlement intérieur (D-040 à D-042).
+- **Prochaine action** : spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
 - **En attente** :
+  - Choix techniques à impact métier de l'étape 3.6, au statut « à valider » dans D-043 (répartition du montant entre les codes de tarif, effacement du code de tarif quand une nature devient astreinte ou intervention).
+  - `CLAUDE.md` à mettre à jour : il cite encore `reference_rates` et la règle « taux (grade, nature) » ; à transmettre par le projet Claude.
+  - « Est une intervention » reste modifiable à tout moment alors qu'il change désormais le mode de calcul (et donc les montants passés) : verrou à décider (comme D-022 ?), de même pour le code de tarif.
+  - Écran Natures : pas encore de champ « code de tarif » ; une nature à taux fixe créée par l'écran est en « taux manquant » jusqu'aux spécifications v1.4.
   - Décision sur le critère « score PWA Lighthouse » (cahier des charges section 9) : la catégorie PWA a été retirée de Lighthouse.
   - Test de la PWA sur smartphone (HTTPS requis), cahier des charges section 11.
   - J4 : garantir que le seed et ses comptes de test (`demo@example.com` et l'administrateur `admin@example.com`) ne sont jamais appliqués en production.
@@ -17,6 +21,11 @@
 - **Branches ouvertes** : aucune.
 
 ## Journal
+
+### 01/12/2026 — J3 · étape 3.6 terminée : référentiel et moteur de calcul selon le règlement intérieur
+- **Fait** : migration `supabase/migrations/20261201120000_tarifs_reglement.sql` : tables `grade_base_rates` (tarif de base par grade) et `tarif_coefficients` (coefficient par code A, B, C, D, ASTREINTE), à date d'effet, contraintes nommées, RLS (lecture pour les connectés, écriture par l'administrateur, aucun droit pour anon) ; colonne `activity_types.code_tarif` (A, B, C ou D ; nul pour une astreinte ou une intervention) ; suppression de `reference_rates`. Types régénérés. Seed : tarifs de base fictifs (Sapeur 10,00 puis 12,00 €/h au 01/07/2026, Caporal 11,00 puis 13,00, Sergent 12,00 puis 14,00), coefficients du règlement (A 1, B 2, C 1,5, D 0,75, ASTREINTE 0,09), code D pour Manœuvre, Formation et Administratif, « Réunion » sans code (« taux manquant »), nature « Garde » retirée (D-042) ; jeu de démonstration avec interventions de nuit, du dimanche, des jours fériés fixes et de moins d'une heure. Moteur (`src/engine/`) : jours fériés (`feries.ts`, Pâques par l'algorithme grégorien), découpage des interventions aux limites 7 h / 22 h de Paris et durée payée (`tranches.ts`), montant en entiers (centimes, dix-millièmes, BigInt), somme exacte puis arrondi unique (`remuneration.ts`), résolution du tarif de base et des coefficients à la date de début (`taux.ts`), résultat par activité avec mode de calcul, durée payée, tarif de base et détail par code de tarif ; totaux par code de tarif dans `totaliser` et les restitutions. Couche de données : conversions, lectures et écritures des tarifs de base et des coefficients, hooks, erreurs typées (doublons, valeur négative, code de tarif invalide ou interdit), invalidations sous le préfixe `referentiel` (D-029). Provisoire : `/admin/taux` et la section « Taux de mon grade » affichent « Écran en cours de refonte. ». README mis à jour. Tests : `npm run test` (398, dont les scénarios du règlement dans `src/engine/reglement.test.ts`), `npm run test:rls` (93), `npm run test:e2e` (102 ; montants recalculés, interventions de jour placées un jour ordinaire du mois), `npm run lint` et `npm run build` sans erreur.
+- **Branche** : feat/j3-6-moteur-ri
+- **Décisions liées** : D-009, D-011, D-019, D-021, D-029, D-033, D-034, D-035, D-040, D-041, D-042, D-043 (choix techniques de l'étape, consignée par la branche docs/d043-moteur-ri)
 
 ### 01/12/2026 — Décisions : rémunération selon le règlement intérieur
 - **Fait** : D-040 (règles de calcul du règlement intérieur du SDIS, édition février 2014 : tarifs A, B, C des interventions, découpage par tranche, première heure due puis quart d'heure commencé, astreinte au taux d'astreinte, natures à taux fixe, jours fériés, arrondi unique, cas de « taux manquant »), D-041 (tarifs de base par grade et coefficients par code de tarif, `activity_types.code_tarif`, suppression de `reference_rates`) et D-042 (gardes non gérées) consignées ; cahier des charges v1.23 (sections 3.3, 3.5, 3.6, 3.7, 7, 9, 11 et 13). Documentation uniquement, aucun code modifié.

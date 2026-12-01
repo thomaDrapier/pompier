@@ -5,7 +5,7 @@ import type { Periode } from '@/data/periode'
 
 export const cles = {
   /**
-   * Référentiel complet (natures, grades, taux) utilisé par les calculs de
+   * Référentiel complet (natures, grades, tarifs de base, coefficients) utilisé par les calculs de
    * période. C'est aussi le préfixe de toutes les lectures du référentiel
    * ci-dessous : invalider `cles.referentiel` les invalide toutes.
    */
@@ -17,11 +17,10 @@ export const cles = {
   /** Vrai si une activité, de n'importe quel utilisateur, utilise la nature (D-022). */
   natureUtilisee: (natureId: string | undefined) =>
     ['referentiel', 'nature-utilisee', natureId] as const,
-  /** Taux d'un grade, tous couples confondus (grille de taux). */
-  tauxDuGrade: (gradeId: string | undefined) => ['referentiel', 'taux', gradeId] as const,
-  /** Historique des taux d'un couple grade × nature. */
-  historiqueTaux: (gradeId: string | undefined, natureId: string | undefined) =>
-    ['referentiel', 'taux', gradeId, natureId] as const,
+  /** Tarifs de base de tous les grades (D-041). */
+  tarifsBase: ['referentiel', 'tarifs-base'] as const,
+  /** Coefficients de tous les codes de tarif (D-041). */
+  coefficients: ['referentiel', 'coefficients'] as const,
 
   /** Préfixe commun aux historiques de grades (pour les invalider d'un coup). */
   historiquesGrades: ['historique-grades'] as const,

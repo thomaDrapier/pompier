@@ -1,8 +1,9 @@
 -- =============================================================================
 -- DONNÉES DE TEST LOCALES — ENTIÈREMENT FICTIVES
 --
--- * TOUS LES TAUX SONT INVENTÉS (valeurs rondes). Ils ne correspondent à aucun
---   barème réel et ne doivent jamais être repris.
+-- * TOUS LES TARIFS DE BASE SONT INVENTÉS (valeurs rondes). Ils ne
+--   correspondent à aucun barème réel et ne doivent jamais être repris.
+--   Les coefficients sont ceux du règlement intérieur (D-041).
 -- * Le compte de test est fictif (adresse en @example.com, domaine réservé).
 -- * Ce fichier n'est joué que par « npx supabase db reset », sur la base
 --   LOCALE. Il ne doit JAMAIS être appliqué en production.
@@ -12,20 +13,21 @@
 -- -----------------------------------------------------------------------------
 -- 1. Natures d'activité (liste initiale proposée, cahier des charges 3.3)
 --    Seule « astreinte » déclenche la règle de déduction. Une nature par type
---    d'intervention (D-032), cochée « est une intervention ». La dernière
---    nature n'a volontairement AUCUN taux : ses activités sont en
---    « taux manquant » (jeu de démonstration).
+--    d'intervention (D-032), cochée « est une intervention ». Les autres
+--    natures sont à taux fixe, avec le code de tarif D (règlement p. 41 et 42,
+--    D-041). Aucune garde (D-042). La dernière nature n'a volontairement
+--    AUCUN code de tarif : ses activités sont en « taux manquant » (jeu de
+--    démonstration, D-040).
 -- -----------------------------------------------------------------------------
-insert into public.activity_types (code, libelle, est_astreinte, est_intervention, ordre) values
-  ('AST',  'Astreinte',                 true,  false, 1),
-  ('VSAV', 'Intervention VSAV',         false, true,  2),
-  ('FPT',  'Intervention FPT',          false, true,  3),
-  ('VRID', 'Intervention VRID',         false, true,  4),
-  ('GAR',  'Garde',                     false, false, 5),
-  ('MAN',  'Manœuvre',                  false, false, 6),
-  ('FOR',  'Formation',                 false, false, 7),
-  ('ADM',  'Administratif',             false, false, 8),
-  ('DEMO', 'Réunion (démo, sans taux)', false, false, 9);
+insert into public.activity_types (code, libelle, est_astreinte, est_intervention, code_tarif, ordre) values
+  ('AST',  'Astreinte',                 true,  false, null, 1),
+  ('VSAV', 'Intervention VSAV',         false, true,  null, 2),
+  ('FPT',  'Intervention FPT',          false, true,  null, 3),
+  ('VRID', 'Intervention VRID',         false, true,  null, 4),
+  ('MAN',  'Manœuvre',                  false, false, 'D',  5),
+  ('FOR',  'Formation',                 false, false, 'D',  6),
+  ('ADM',  'Administratif',             false, false, 'D',  7),
+  ('DEMO', 'Réunion (démo, sans taux)', false, false, null, 8);
 
 
 -- -----------------------------------------------------------------------------
@@ -38,52 +40,30 @@ insert into public.grades (libelle, ordre) values
 
 
 -- -----------------------------------------------------------------------------
--- 3. Grille de taux FICTIFS, en euros par heure
---    Grille complète au 01/01/2025, puis nouveaux taux d'astreinte et
---    d'intervention au 01/07/2026 pour tester l'historique. Les trois natures
---    d'intervention ont des taux identiques (copiés de VSAV ci-dessous).
---    La nature « DEMO » n'a aucun taux.
+-- 3. Tarifs de base FICTIFS (euros par heure) et coefficients (D-041)
+--    Tarifs de base au 01/01/2025, puis nouveaux tarifs au 01/07/2026 pour
+--    tester l'historique. Coefficients du règlement intérieur au 01/01/2025 :
+--    A = 1, B = 2, C = 1,5, D = 0,75, ASTREINTE = 0,09.
 -- -----------------------------------------------------------------------------
-insert into public.reference_rates (grade_id, activity_type_id, taux_horaire, date_effet)
-select g.id, t.id, v.taux_horaire, v.date_effet
+insert into public.grade_base_rates (grade_id, montant_horaire, date_effet)
+select g.id, v.montant_horaire, v.date_effet
 from (values
-  -- grade,    nature, taux fictif, date d'effet
-  ('Sapeur',  'AST',  1.00, date '2025-01-01'),
-  ('Sapeur',  'VSAV', 10.00, date '2025-01-01'),
-  ('Sapeur',  'GAR',  8.00, date '2025-01-01'),
-  ('Sapeur',  'MAN',  6.00, date '2025-01-01'),
-  ('Sapeur',  'FOR',  5.00, date '2025-01-01'),
-  ('Sapeur',  'ADM',  4.00, date '2025-01-01'),
-  ('Caporal', 'AST',  2.00, date '2025-01-01'),
-  ('Caporal', 'VSAV', 11.00, date '2025-01-01'),
-  ('Caporal', 'GAR',  9.00, date '2025-01-01'),
-  ('Caporal', 'MAN',  7.00, date '2025-01-01'),
-  ('Caporal', 'FOR',  6.00, date '2025-01-01'),
-  ('Caporal', 'ADM',  5.00, date '2025-01-01'),
-  ('Sergent', 'AST',  3.00, date '2025-01-01'),
-  ('Sergent', 'VSAV', 12.00, date '2025-01-01'),
-  ('Sergent', 'GAR', 10.00, date '2025-01-01'),
-  ('Sergent', 'MAN',  8.00, date '2025-01-01'),
-  ('Sergent', 'FOR',  7.00, date '2025-01-01'),
-  ('Sergent', 'ADM',  6.00, date '2025-01-01'),
-  -- Changement de taux au 01/07/2026 (astreinte et intervention).
-  ('Sapeur',  'AST',  2.00, date '2026-07-01'),
-  ('Sapeur',  'VSAV', 11.00, date '2026-07-01'),
-  ('Caporal', 'AST',  3.00, date '2026-07-01'),
-  ('Caporal', 'VSAV', 12.00, date '2026-07-01'),
-  ('Sergent', 'AST',  4.00, date '2026-07-01'),
-  ('Sergent', 'VSAV', 13.00, date '2026-07-01')
-) as v (grade, nature, taux_horaire, date_effet)
-join public.grades g on g.libelle = v.grade
-join public.activity_types t on t.code = v.nature;
+  -- grade,    tarif de base fictif, date d'effet
+  ('Sapeur',  10.00, date '2025-01-01'),
+  ('Caporal', 11.00, date '2025-01-01'),
+  ('Sergent', 12.00, date '2025-01-01'),
+  ('Sapeur',  12.00, date '2026-07-01'),
+  ('Caporal', 13.00, date '2026-07-01'),
+  ('Sergent', 14.00, date '2026-07-01')
+) as v (grade, montant_horaire, date_effet)
+join public.grades g on g.libelle = v.grade;
 
--- Interventions FPT et VRID : mêmes taux que VSAV (D-032).
-insert into public.reference_rates (grade_id, activity_type_id, taux_horaire, date_effet)
-select r.grade_id, autre.id, r.taux_horaire, r.date_effet
-from public.reference_rates r
-join public.activity_types vsav on vsav.id = r.activity_type_id and vsav.code = 'VSAV'
-cross join public.activity_types autre
-where autre.code in ('FPT', 'VRID');
+insert into public.tarif_coefficients (code, coefficient, date_effet) values
+  ('A',         1.0000, date '2025-01-01'),
+  ('B',         2.0000, date '2025-01-01'),
+  ('C',         1.5000, date '2025-01-01'),
+  ('D',         0.7500, date '2025-01-01'),
+  ('ASTREINTE', 0.0900, date '2025-01-01');
 
 
 -- -----------------------------------------------------------------------------
@@ -187,9 +167,13 @@ where id = '22222222-2222-4222-8222-222222222222';
 --      week-end (samedi 8 h → dimanche 8 h, donc la nuit d'un changement
 --      d'heure s'il y en a un dans la période) et du dimanche 18 h au lundi
 --      8 h (à cheval sur deux semaines) ; interventions VSAV (les plus
---      nombreuses), FPT et VRID, pendant et hors astreinte ; garde ou
---      formation, manœuvre, administratif ; une réunion sans taux toutes les
---      trois semaines.
+--      nombreuses), FPT et VRID, pendant et hors astreinte, de jour, de nuit
+--      (tarif B) et le dimanche (tarif C), dont plusieurs de moins d'une
+--      heure (première heure due, D-040) ; formation, manœuvre,
+--      administratif ; une réunion sans code de tarif toutes les trois
+--      semaines. Aucune garde (D-042).
+--    - Une intervention de moins d'une heure (10 h → 10 h 45) chaque jour
+--      férié fixe de la période (tarif C, D-040).
 --    - Une astreinte à cheval sur deux mois : la nuit du dernier jour du
 --      mois M-2 au 1er du mois M-1.
 --    - Jamais deux astreintes qui se chevauchent : chaque astreinte n'est
@@ -246,14 +230,16 @@ begin
         ('AST',  1, time '18:00', 2, time '08:00'),  -- mardi soir → mercredi matin
         ('VSAV', 1, time '23:00', 2, time '00:30'),  -- pendant l'astreinte
         ('VSAV', 2, time '12:00', 2, time '13:00'),  -- hors astreinte
+        ('VSAV', 3, time '14:00', 3, time '14:35'),  -- moins d'une heure : 1 h payée
         ('AST',  3, time '18:00', 4, time '08:00'),  -- jeudi soir → vendredi matin
         (case n % 4 when 1 then 'FPT' when 3 then 'VRID' else 'VSAV' end,
                  4, time '02:00', 4, time '03:15'),  -- pendant l'astreinte
         ('AST',  5, time '08:00', 6, time '08:00'),  -- week-end
         ('VSAV', 5, time '14:00', 5, time '15:30'),  -- pendant l'astreinte
         ('AST',  6, time '18:00', 7, time '08:00'),  -- dimanche soir → lundi : à cheval sur deux semaines
-        (case when n % 2 = 0 then 'GAR' else 'FOR' end,
-                 0, time '09:00', 0, time '17:00'),
+        ('VSAV', 6, time '10:00', 6, time '10:40'),  -- dimanche de jour : tarif C, moins d'une heure
+        ('FPT',  6, time '21:30', 6, time '22:30'),  -- dimanche 21 h 30 → 22 h 30 : C puis B
+        ('FOR',  0, time '09:00', 0, time '17:00'),
         ('MAN',  3, time '19:00', 3, time '21:00'),  -- pendant l'astreinte du jeudi
         ('ADM',  4, time '10:00', 4, time '12:00'),
         (case when n % 3 = 0 then 'DEMO' end,
@@ -278,5 +264,17 @@ begin
         )
       );
   end loop;
+
+  -- Jours fériés fixes de la période (D-040) : une intervention de 45 min.
+  insert into public.activities (user_id, activity_type_id, debut, fin, note)
+  select demo, t.id,
+         (jour + time '10:00') at time zone 'Europe/Paris',
+         (jour + time '10:45') at time zone 'Europe/Paris',
+         'Démo : jour férié'
+  from generate_series(debut_periode, aujourdhui, interval '1 day') as g (jour_ts)
+  cross join lateral (select g.jour_ts::date as jour) as j
+  join public.activity_types t on t.code = 'VSAV'
+  where to_char(j.jour, 'MM-DD') in ('01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25')
+    and (j.jour + time '10:45') at time zone 'Europe/Paris' <= now();
 end;
 $$;

@@ -7,4 +7,6 @@ export const MESSAGES_COMMUNS = {
   horsLigne: 'Pas de connexion réseau : la modification ne peut pas être enregistrée.',
   erreurServeur: 'L’enregistrement a échoué. Vérifiez votre connexion et réessayez.',
   erreurChargement: 'Les données n’ont pas pu être chargées. Vérifiez votre connexion.',
+  /** Écrans liés aux taux, neutralisés jusqu'aux spécifications des écrans v1.4 (D-041). */
+  ecranEnRefonte: 'Écran en cours de refonte.',
 } as const

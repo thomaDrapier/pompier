@@ -2,6 +2,7 @@
 
 import { expect, type Page } from '@playwright/test'
 import type pg from 'pg'
+import { estJourFerie } from '../../src/engine/feries.ts'
 import { connexionBase, creerCompte, supprimerComptes, type CompteTest } from '../helpers/comptes.ts'
 
 /**
@@ -28,17 +29,17 @@ export async function creerCompteAdmin(prefixe: string): Promise<CompteTest> {
 }
 
 /**
- * Supprime le référentiel fictif d'un test : taux, natures et grades dont le
- * libellé ou le code contient le suffixe unique du test. À appeler APRÈS la
- * suppression des comptes (leurs activités et historiques utilisent ces lignes).
+ * Supprime le référentiel fictif d'un test : tarifs de base, natures et
+ * grades dont le libellé ou le code contient le suffixe unique du test. À
+ * appeler APRÈS la suppression des comptes (leurs activités et historiques
+ * utilisent ces lignes).
  */
 export async function nettoyerReferentiel(suffixe: string): Promise<void> {
   const motif = `%${suffixe}%`
   await requeteSql(
-    `delete from public.reference_rates r
-     using public.grades g, public.activity_types t
-     where r.grade_id = g.id and r.activity_type_id = t.id
-       and (g.libelle ilike $1 or t.libelle ilike $1 or t.code ilike $1)`,
+    `delete from public.grade_base_rates r
+     using public.grades g
+     where r.grade_id = g.id and g.libelle ilike $1`,
     [motif],
   )
   await requeteSql(
@@ -92,7 +93,8 @@ export async function seConnecter(page: Page, email: string, motDePasse: string)
 
 /**
  * Crée un compte fictif propre à un test et lui attribue le grade « Sapeur »
- * du seed depuis le 01/01/2025 : ses activités ont ainsi un taux (fictif).
+ * du seed depuis le 01/01/2025 : ses activités ont ainsi un tarif de base
+ * (fictif : 10,00 €/h, puis 12,00 €/h depuis le 01/07/2026).
  * Prérequis : le seed est présent (npx supabase db reset).
  */
 export async function creerCompteAvecGrade(prefixe: string): Promise<CompteTest> {
@@ -157,6 +159,25 @@ export function lignesActivites(page: Page) {
 /** Jour `jour` du mois en cours (Paris), « AAAA-MM-JJ ». */
 export function jourDuMois(jour: number): string {
   return `${dateDuJourParis().slice(0, 7)}-${String(jour).padStart(2, '0')}`
+}
+
+/**
+ * Premier jour « ordinaire » du mois en cours (ni dimanche ni jour férié) à
+ * partir du jour `jour`, « AAAA-MM-JJ » : une intervention de jour y est au
+ * tarif A (D-040). Les tests restent ainsi justes quel que soit le mois.
+ */
+export function jourOrdinaireDuMois(jour: number): string {
+  for (let j = jour; j <= 28; j += 1) {
+    const date = jourDuMois(j)
+    const estDimanche = new Date(`${date}T12:00:00Z`).getUTCDay() === 0
+    if (!estDimanche && !estJourFerie(date)) return date
+  }
+  throw new Error(`Aucun jour ordinaire entre le ${jour} et le 28 du mois.`)
+}
+
+/** Jour du mois (1 à 31) d'une date « AAAA-MM-JJ ». */
+export function numeroDuJour(date: string): number {
+  return Number(date.slice(8, 10))
 }
 
 /** Dernier jour du mois précédent (Paris), « AAAA-MM-JJ ». */

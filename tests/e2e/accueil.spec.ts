@@ -3,8 +3,10 @@
 //
 // Chaque test crée son propre compte fictif (grade « Sapeur » du seed depuis le
 // 01/01/2025) et ses activités, dans le mois en cours (heure de Paris), par SQL.
-// Taux FICTIFS du seed pour un Sapeur depuis le 01/07/2026 : astreinte
-// 2,00 €/h, interventions VSAV et FPT 11,00 €/h, garde 8,00 €/h.
+// Tarif de base FICTIF du seed pour un Sapeur depuis le 01/07/2026 : 12,00 €/h ;
+// coefficients du règlement (D-041) : tarif A 12,00 €/h, B 24,00 €/h,
+// D 9,00 €/h, astreinte 1,08 €/h. Les interventions de jour sont placées un
+// jour ordinaire (tarif A), quel que soit le mois en cours.
 
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
@@ -13,7 +15,9 @@ import {
   creerCompteAvecGrade,
   insererActivite as activite,
   jourDuMois,
+  jourOrdinaireDuMois,
   lendemain,
+  numeroDuJour,
   nettoyerReferentiel,
   requeteSql,
   seConnecter,
@@ -41,18 +45,26 @@ async function compteSapeur(): Promise<CompteTest> {
   return compte
 }
 
+/** Deux jours ordinaires distincts du mois en cours, à partir du 12. */
+function joursOrdinaires(): [string, string] {
+  const premier = jourOrdinaireDuMois(12)
+  return [premier, jourOrdinaireDuMois(numeroDuJour(premier) + 1)]
+}
+
 /**
  * Mois de référence : astreinte du 10 au 11 (14 h) avec une intervention VSAV
- * de 1 h 30 pendant, une VSAV de 1 h, une FPT de 2 h, une garde de 2 h.
- * Astreinte nette 12 h 30 → 25,00 € ; interventions 16,50 + 11,00 + 22,00 =
- * 49,50 € ; garde 16,00 € ; total 90,50 €.
+ * de nuit de 1 h 30 pendant (tarif B), une VSAV de 1 h et une FPT de 2 h de
+ * jour (tarif A), une manœuvre de 2 h (code D).
+ * Astreinte nette 12 h 30 → 13,50 € ; interventions 36,00 + 12,00 + 24,00 =
+ * 72,00 € ; manœuvre 18,00 € ; total 103,50 €.
  */
 async function moisDeReference(compte: CompteTest): Promise<void> {
+  const [jour1, jour2] = joursOrdinaires()
   await activite(compte, 'AST', jourDuMois(10), '18:00', jourDuMois(11), '08:00')
   await activite(compte, 'VSAV', jourDuMois(10), '23:00', jourDuMois(11), '00:30')
-  await activite(compte, 'VSAV', jourDuMois(12), '10:00', jourDuMois(12), '11:00')
-  await activite(compte, 'FPT', jourDuMois(13), '10:00', jourDuMois(13), '12:00')
-  await activite(compte, 'GAR', jourDuMois(14), '08:00', jourDuMois(14), '10:00')
+  await activite(compte, 'VSAV', jour1, '10:00', jour1, '11:00')
+  await activite(compte, 'FPT', jour2, '10:00', jour2, '12:00')
+  await activite(compte, 'MAN', jourDuMois(14), '08:00', jourDuMois(14), '10:00')
 }
 
 function synthese(page: Page) {
@@ -104,15 +116,15 @@ test('b) accueil : astreinte nette, interventions et rémunération, détails d�
   await expect(bloc).toContainText('Intervention VSAV2')
   await expect(bloc).toContainText('Intervention FPT1')
 
-  // Rémunération : 90,50 €, dépliable par catégorie puis par nature.
-  const remuneration = bloc.getByRole('button', { name: /^Rémunération 90,50 €$/ })
+  // Rémunération : 103,50 €, dépliable par catégorie puis par nature.
+  const remuneration = bloc.getByRole('button', { name: /^Rémunération 103,50 €$/ })
   await remuneration.click()
-  await expect(bloc.getByRole('button', { name: /^Astreintes 25,00 €$/ })).toBeVisible()
-  await expect(bloc.getByRole('button', { name: /^Autres activités 16,00 €$/ })).toBeVisible()
-  const categorieInterventions = bloc.getByRole('button', { name: /^Interventions 49,50 €$/ })
+  await expect(bloc.getByRole('button', { name: /^Astreintes 13,50 €$/ })).toBeVisible()
+  await expect(bloc.getByRole('button', { name: /^Autres activités 18,00 €$/ })).toBeVisible()
+  const categorieInterventions = bloc.getByRole('button', { name: /^Interventions 72,00 €$/ })
   await categorieInterventions.click()
-  await expect(bloc).toContainText('Intervention VSAV · 2 activités27,50 €')
-  await expect(bloc).toContainText('Intervention FPT · 1 activité22,00 €')
+  await expect(bloc).toContainText('Intervention VSAV · 2 activités48,00 €')
+  await expect(bloc).toContainText('Intervention FPT · 1 activité24,00 €')
 
   // Un second toucher replie le détail.
   await categorieInterventions.click()
@@ -126,14 +138,18 @@ test('c) une intervention en « taux manquant » est comptée et signalée, son 
   page,
 }) => {
   const compte = await compteSapeur()
-  // Nature d'intervention FICTIVE sans aucun taux.
+  // Une intervention n'est en « taux manquant » que sans tarif de base (ou
+  // sans coefficient) : à partir du second jour, le compte passe à un grade
+  // FICTIF sans tarif de base (D-040).
+  const [jour1, jour2] = joursOrdinaires()
   await requeteSql(
-    `insert into public.activity_types (code, libelle, est_intervention, ordre)
-     values ($1, $2, true, 950)`,
-    [`E2E-I-${suffixe}`, `E2E Intervention ${suffixe}`],
+    `with g as (insert into public.grades (libelle, ordre) values ($2, 950) returning id)
+     insert into public.user_grade_history (user_id, grade_id, date_effet)
+     select $1, g.id, $3::date from g`,
+    [compte.id, `E2E Sans tarif ${suffixe}`, jour2],
   )
-  await activite(compte, 'VSAV', jourDuMois(12), '10:00', jourDuMois(12), '11:00')
-  await activite(compte, `E2E-I-${suffixe}`, jourDuMois(13), '10:00', jourDuMois(13), '11:00')
+  await activite(compte, 'VSAV', jour1, '10:00', jour1, '11:00')
+  await activite(compte, 'VSAV', jour2, '10:00', jour2, '11:00')
 
   await page.goto('/accueil')
   await seConnecter(page, compte.email, compte.motDePasse)
@@ -144,8 +160,8 @@ test('c) une intervention en « taux manquant » est comptée et signalée, son 
   // Le chiffre est mis en évidence comme une anomalie.
   await expect(interventions.locator('.text-destructive').first()).toBeVisible()
   await expect(page.getByRole('alert')).toHaveText('1 activité non comptée : taux manquant (1)')
-  // Seule l'intervention VSAV est rémunérée.
-  await expect(bloc.getByRole('button', { name: /^Rémunération 11,00 €$/ })).toBeVisible()
+  // Seule la première intervention est rémunérée : 1 h au tarif A.
+  await expect(bloc.getByRole('button', { name: /^Rémunération 12,00 €$/ })).toBeVisible()
 })
 
 test('d) astreinte à cheval sur deux mois : part du mois seulement, mention affichée', async ({
@@ -197,7 +213,7 @@ test('f) liste : filtre « Interventions », étiquette, totaux identiques à l�
   await expect(page).toHaveURL(/\/activites$/)
 
   const totaux = page.getByRole('region', { name: 'Totaux du mois' })
-  await expect(totaux).toContainText('Montant total90,50 €')
+  await expect(totaux).toContainText('Montant total103,50 €')
   await expect(totaux).toContainText('Astreinte nette12 h 30')
   await expect(totaux).toContainText('Interventions3')
 
@@ -210,7 +226,7 @@ test('f) liste : filtre « Interventions », étiquette, totaux identiques à l�
     await expect(ligne.getByText('Intervention', { exact: true })).toBeVisible()
   }
   // Les totaux portent toujours sur le mois entier.
-  await expect(totaux).toContainText('Montant total90,50 €')
+  await expect(totaux).toContainText('Montant total103,50 €')
 
   // Le filtre est conservé par le bouton retour.
   await lignes.first().click()

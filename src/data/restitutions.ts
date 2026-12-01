@@ -25,15 +25,11 @@ import type {
   Nature,
   PartAstreinte,
   PeriodeNommee,
+  Tarifs,
   TotauxPeriode,
 } from '@/engine'
-import { versActivite, versHistoriqueGrade, versNature, versTaux } from '@/data/conversions'
-import type {
-  LigneActivite,
-  LigneHistoriqueGrade,
-  LigneNature,
-  LigneTaux,
-} from '@/data/conversions'
+import { versActivite, versHistoriqueGrade, versNature } from '@/data/conversions'
+import type { LigneActivite, LigneHistoriqueGrade, LigneNature } from '@/data/conversions'
 import type { Periode } from '@/data/periode'
 
 /** Activités calculées par le moteur, avec les natures sous la forme du moteur. */
@@ -50,7 +46,7 @@ export function calculerDetaille(
   lignes: readonly LigneActivite[],
   natures: readonly LigneNature[],
   historiqueGrades: readonly LigneHistoriqueGrade[],
-  taux: readonly LigneTaux[],
+  tarifs: Tarifs,
 ): CalculDetaille {
   const naturesMoteur = natures.map(versNature)
   return {
@@ -58,7 +54,7 @@ export function calculerDetaille(
       lignes.map(versActivite),
       naturesMoteur,
       historiqueGrades.map(versHistoriqueGrade),
-      taux.map(versTaux),
+      tarifs,
     ),
     natures: naturesMoteur,
   }

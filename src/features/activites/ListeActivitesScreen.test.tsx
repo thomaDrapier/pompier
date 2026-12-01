@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { lignesCoefficientsTest, lignesTarifsBaseTest, tarifsTestDonnees } from '@/data/aides-test'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
@@ -20,16 +21,13 @@ vi.mock('@/hooks/useCalculPeriode', () => ({ useCalculPeriode: hooks.useCalculPe
 vi.mock('@/hooks/useReferentiel', () => ({ useReferentiel: hooks.useReferentiel }))
 vi.mock('@/hooks/useRestitutions', () => ({ useRestitutionMois: hooks.useRestitutionMois }))
 
-// Référentiel de test. Tous les taux sont fictifs ; la garde n'a pas de taux.
+// Référentiel de test. Tous les tarifs sont fictifs (src/data/aides-test.ts) ; la réunion n'a pas de code de tarif (« taux manquant »).
 const natures: LigneNature[] = [
-  { id: 'astreinte', code: 'AST', libelle: 'Astreinte', est_astreinte: true, est_intervention: false, actif: true, ordre: 1 },
-  { id: 'intervention', code: 'INT', libelle: 'Intervention', est_astreinte: false, est_intervention: false, actif: true, ordre: 2 },
-  { id: 'garde', code: 'GAR', libelle: 'Garde', est_astreinte: false, est_intervention: false, actif: true, ordre: 3 },
+  { id: 'astreinte', code: 'AST', libelle: 'Astreinte', est_astreinte: true, est_intervention: false, code_tarif: null, actif: true, ordre: 1 },
+  { id: 'intervention', code: 'INT', libelle: 'Intervention', est_astreinte: false, est_intervention: false, code_tarif: 'A', actif: true, ordre: 2 },
+  { id: 'reunion', code: 'REU', libelle: 'Réunion', est_astreinte: false, est_intervention: false, code_tarif: null, actif: true, ordre: 3 },
 ]
-const taux = [
-  { id: 't1', grade_id: 'sapeur', activity_type_id: 'astreinte', taux_horaire: 2, date_effet: '2025-01-01' },
-  { id: 't2', grade_id: 'sapeur', activity_type_id: 'intervention', taux_horaire: 12, date_effet: '2025-01-01' },
-]
+const taux = tarifsTestDonnees
 const historique = [{ id: 'h1', user_id: 'u1', grade_id: 'sapeur', date_effet: '2025-01-01' }]
 
 function ligne(id: string, natureId: string, debut: string, fin: string): LigneActivite {
@@ -78,7 +76,9 @@ function afficher(adresse = '/activites?mois=2026-06') {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  hooks.useReferentiel.mockReturnValue({ data: { natures, grades: [], taux } })
+  hooks.useReferentiel.mockReturnValue({
+    data: { natures, grades: [], tarifsBase: lignesTarifsBaseTest, coefficients: lignesCoefficientsTest },
+  })
   hooks.useCalculPeriode.mockReturnValue(calculJuin([]))
 })
 
@@ -164,7 +164,7 @@ describe('ListeActivitesScreen', () => {
       calculJuin([
         ligne('a1', 'astreinte', '2026-06-26T08:00', '2026-06-26T12:00'),
         ligne('a2', 'astreinte', '2026-06-26T10:00', '2026-06-26T14:00'),
-        ligne('g1', 'garde', '2026-06-27T08:00', '2026-06-27T10:00'),
+        ligne('g1', 'reunion', '2026-06-27T08:00', '2026-06-27T10:00'),
       ]),
     )
 
@@ -174,9 +174,9 @@ describe('ListeActivitesScreen', () => {
       '3 activités non comptées : taux manquant (1), chevauchement d’astreintes (2)',
     )
     const lignes = within(screen.getByRole('list', { name: 'Activités du mois' })).getAllByRole('link')
-    const garde = lignes.find((l) => l.getAttribute('href') === '/activites/g1') as HTMLElement
-    expect(garde).toHaveTextContent('Taux manquant')
-    expect(garde).toHaveTextContent('—')
+    const reunion = lignes.find((l) => l.getAttribute('href') === '/activites/g1') as HTMLElement
+    expect(reunion).toHaveTextContent('Taux manquant')
+    expect(reunion).toHaveTextContent('—')
     const astreinte = lignes.find((l) => l.getAttribute('href') === '/activites/a1') as HTMLElement
     expect(astreinte).toHaveTextContent('Chevauchement d’astreintes')
     expect(astreinte).toHaveTextContent('—')
@@ -184,7 +184,7 @@ describe('ListeActivitesScreen', () => {
 
   it('accorde le bandeau au singulier', () => {
     hooks.useCalculPeriode.mockReturnValue(
-      calculJuin([ligne('g1', 'garde', '2026-06-27T08:00', '2026-06-27T10:00')]),
+      calculJuin([ligne('g1', 'reunion', '2026-06-27T08:00', '2026-06-27T10:00')]),
     )
 
     afficher()

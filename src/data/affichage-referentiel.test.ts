@@ -1,97 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import type { LigneHistoriqueGrade, LigneTaux } from './conversions'
+import type { LigneHistoriqueGrade, LigneTarifBase } from './conversions'
 import { estAdministrateur } from './conversions'
-import {
-  avecStatut,
-  gradeALaDate,
-  tauxCouple,
-  texteProchainTaux,
-  texteTauxEnVigueur,
-} from './affichage-referentiel'
-
-describe('texteTauxEnVigueur et texteProchainTaux (spécifications 5.2)', () => {
-  it('écrivent le taux et sa date d’effet (taux fictifs)', () => {
-    const ligne: LigneTaux = {
-      id: 't',
-      grade_id: 'g',
-      activity_type_id: 'n',
-      taux_horaire: 12,
-      date_effet: '2026-01-01',
-    }
-    expect(texteTauxEnVigueur(ligne)).toBe('12,00 €/h depuis le 01/01/2026')
-    expect(texteProchainTaux({ ...ligne, taux_horaire: 12.5, date_effet: '2027-07-01' })).toBe(
-      '12,50 €/h à partir du 01/07/2027',
-    )
-  })
-})
-
-// Tous les taux de ce fichier sont fictifs.
-
-function taux(id: string, natureId: string, tauxHoraire: number, dateEffet: string): LigneTaux {
-  return {
-    id,
-    grade_id: 'sapeur',
-    activity_type_id: natureId,
-    taux_horaire: tauxHoraire,
-    date_effet: dateEffet,
-  }
-}
+import { avecStatut, gradeALaDate } from './affichage-referentiel'
 
 function grade(id: string, gradeId: string, dateEffet: string): LigneHistoriqueGrade {
   return { id, user_id: 'u1', grade_id: gradeId, date_effet: dateEffet }
 }
 
-const grille: LigneTaux[] = [
-  taux('t1', 'intervention', 12, '2026-01-01'),
-  taux('t2', 'intervention', 12.5, '2027-07-01'),
-  taux('t3', 'intervention', 11, '2025-01-01'),
-  taux('t4', 'astreinte', 2, '2026-01-01'),
-  { ...taux('t5', 'intervention', 14, '2026-01-01'), grade_id: 'caporal' },
-]
-
-describe('tauxCouple (spécifications 5.2 et 6.4)', () => {
-  it('donne le taux en vigueur et le prochain taux du couple', () => {
-    expect(tauxCouple(grille, 'sapeur', 'intervention', '2026-11-17')).toEqual({
-      enVigueur: grille[0],
-      prochain: grille[1],
-    })
-  })
-
-  it('sans taux futur, prochain est null', () => {
-    expect(tauxCouple(grille, 'sapeur', 'astreinte', '2026-11-17')).toEqual({
-      enVigueur: grille[3],
-      prochain: null,
-    })
-  })
-
-  it('avant la première date d’effet, seul le prochain taux existe', () => {
-    expect(tauxCouple(grille, 'sapeur', 'astreinte', '2025-06-01')).toEqual({
-      enVigueur: null,
-      prochain: grille[3],
-    })
-  })
-
-  it('« Aucun taux » : les deux sont null pour un couple sans ligne', () => {
-    expect(tauxCouple(grille, 'sapeur', 'garde', '2026-11-17')).toEqual({
-      enVigueur: null,
-      prochain: null,
-    })
-  })
-
-  it('un taux de 0,00 €/h est un taux en vigueur comme un autre (D-027)', () => {
-    const avecZero = [taux('z', 'formation', 0, '2026-01-01')]
-    expect(tauxCouple(avecZero, 'sapeur', 'formation', '2026-11-17').enVigueur).toBe(avecZero[0])
-  })
-})
-
 describe('avecStatut', () => {
-  it('trie les taux d’un couple du plus récent au plus ancien, avec leur statut', () => {
-    const couple = grille.filter(
-      (l) => l.grade_id === 'sapeur' && l.activity_type_id === 'intervention',
-    )
+  it('trie les tarifs de base d’un grade du plus récent au plus ancien, avec leur statut', () => {
+    // Montants fictifs.
+    const tarifs: LigneTarifBase[] = [
+      { id: 't1', grade_id: 'sapeur', montant_horaire: 12, date_effet: '2026-01-01' },
+      { id: 't2', grade_id: 'sapeur', montant_horaire: 12.5, date_effet: '2027-07-01' },
+      { id: 't3', grade_id: 'sapeur', montant_horaire: 11, date_effet: '2025-01-01' },
+    ]
 
     expect(
-      avecStatut(couple, '2026-11-17').map(({ ligne, statut }) => [ligne.id, statut]),
+      avecStatut(tarifs, '2026-11-17').map(({ ligne, statut }) => [ligne.id, statut]),
     ).toEqual([
       ['t2', 'a_venir'],
       ['t1', 'en_vigueur'],

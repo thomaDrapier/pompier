@@ -5,7 +5,9 @@ import {
   ErreurDejaServi,
   ErreurDonnees,
   ErreurDoublon,
-  ErreurTauxNegatif,
+  ErreurCodeTarifInterdit,
+  ErreurCodeTarifInvalide,
+  ErreurValeurNegative,
 } from '@/data/erreurs'
 import { MESSAGES, messageDateEffetPassee, messageErreur } from './messages'
 
@@ -22,8 +24,8 @@ describe('messageErreur', () => {
   it('doublons : messages des spécifications', () => {
     expect(messageErreur(new ErreurDoublon('libelle_grade'))).toBe('Un grade porte déjà ce libellé.')
     expect(messageErreur(new ErreurDoublon('code_nature'))).toBe('Une nature porte déjà ce code.')
-    expect(messageErreur(new ErreurDoublon('taux'))).toBe(
-      'Un taux existe déjà pour ce grade, cette nature et cette date d’effet.',
+    expect(messageErreur(new ErreurDoublon('tarif_base'))).toBe(
+      'Un tarif de base existe déjà pour ce grade et cette date d’effet.',
     )
   })
 
@@ -31,8 +33,12 @@ describe('messageErreur', () => {
     expect(messageErreur(new ErreurAstreinteVerrouillee())).toBe(MESSAGES.astreinteVerrouillee)
   })
 
-  it('taux négatif refusé par la base', () => {
-    expect(messageErreur(new ErreurTauxNegatif())).toBe('Le taux doit être positif ou nul.')
+  it('valeur négative et code de tarif refusés par la base (D-041)', () => {
+    expect(messageErreur(new ErreurValeurNegative())).toBe('La valeur doit être positive ou nulle.')
+    expect(messageErreur(new ErreurCodeTarifInvalide())).toBe('Code de tarif invalide.')
+    expect(messageErreur(new ErreurCodeTarifInterdit())).toBe(
+      'Une astreinte ou une intervention n’a pas de code de tarif.',
+    )
   })
 
   it('toute autre erreur : message générique (réseau ou serveur)', () => {

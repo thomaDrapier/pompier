@@ -6,7 +6,8 @@ import { cles } from '@/data/cles'
 import { ErreurAstreinteVerrouillee, ErreurDejaServi, ErreurDoublon } from '@/data/erreurs'
 import {
   useCreerGrade,
-  useCreerTaux,
+  useCreerCoefficient,
+  useCreerTarifBase,
   useModifierNature,
   useNatureUtilisee,
   useSupprimerGrade,
@@ -31,11 +32,14 @@ const requetes = vi.hoisted(() => ({
   changerActifNature: vi.fn(),
   supprimerNature: vi.fn(),
   natureUtilisee: vi.fn(),
-  lireTauxDuGrade: vi.fn(),
-  lireHistoriqueTaux: vi.fn(),
-  creerTaux: vi.fn(),
-  corrigerTaux: vi.fn(),
-  supprimerTaux: vi.fn(),
+  lireTarifsBase: vi.fn(),
+  creerTarifBase: vi.fn(),
+  corrigerTarifBase: vi.fn(),
+  supprimerTarifBase: vi.fn(),
+  lireCoefficients: vi.fn(),
+  creerCoefficient: vi.fn(),
+  corrigerCoefficient: vi.fn(),
+  supprimerCoefficient: vi.fn(),
   ajouterGradeHistorique: vi.fn(),
   corrigerGradeHistorique: vi.fn(),
   supprimerGradeHistorique: vi.fn(),
@@ -67,15 +71,29 @@ function clesInvalidees(espion: { mock: { calls: unknown[][] } }): unknown[] {
 }
 
 describe('invalidations après une écriture', () => {
-  it('une écriture du référentiel invalide le référentiel ET les calculs de période', async () => {
-    requetes.creerTaux.mockResolvedValue({ id: 't1' })
+  it('une écriture d’un tarif de base invalide le référentiel ET les calculs de période', async () => {
+    requetes.creerTarifBase.mockResolvedValue({ id: 't1' })
     const espion = vi.spyOn(client, 'invalidateQueries')
-    const { result } = renderHook(() => useCreerTaux(), { wrapper: enveloppe })
+    const { result } = renderHook(() => useCreerTarifBase(), { wrapper: enveloppe })
 
-    const saisie = { gradeId: 'g', natureId: 'n', tauxHoraire: 0, dateEffet: '2026-01-01' }
+    const saisie = { gradeId: 'g', montantHoraire: 0, dateEffet: '2026-01-01' }
     await act(() => result.current.mutateAsync(saisie))
 
-    expect(requetes.creerTaux).toHaveBeenCalledWith(saisie)
+    expect(requetes.creerTarifBase).toHaveBeenCalledWith(saisie)
+    expect(clesInvalidees(espion)).toEqual(
+      expect.arrayContaining([cles.referentiel, cles.historiquesGrades, cles.activites]),
+    )
+  })
+
+  it('une écriture d’un coefficient invalide le référentiel ET les calculs de période', async () => {
+    requetes.creerCoefficient.mockResolvedValue({ id: 'c1' })
+    const espion = vi.spyOn(client, 'invalidateQueries')
+    const { result } = renderHook(() => useCreerCoefficient(), { wrapper: enveloppe })
+
+    const saisie = { code: 'ASTREINTE' as const, coefficient: 0.09, dateEffet: '2026-01-01' }
+    await act(() => result.current.mutateAsync(saisie))
+
+    expect(requetes.creerCoefficient).toHaveBeenCalledWith(saisie)
     expect(clesInvalidees(espion)).toEqual(
       expect.arrayContaining([cles.referentiel, cles.historiquesGrades, cles.activites]),
     )
@@ -103,7 +121,8 @@ describe('invalidations après une écriture', () => {
     // cles.activitesPeriode(...) : chacune commence par un préfixe invalidé.
     expect(cles.historiqueGrades('u1').slice(0, 1)).toEqual(cles.historiquesGrades)
     expect(cles.grades.slice(0, 1)).toEqual(cles.referentiel)
-    expect(cles.historiqueTaux('g', 'n').slice(0, 1)).toEqual(cles.referentiel)
+    expect(cles.tarifsBase.slice(0, 1)).toEqual(cles.referentiel)
+    expect(cles.coefficients.slice(0, 1)).toEqual(cles.referentiel)
     expect(cles.natureUtilisee('n').slice(0, 1)).toEqual(cles.referentiel)
   })
 
@@ -150,7 +169,7 @@ describe('erreurs typées exposées par les hooks', () => {
     requetes.modifierNature.mockRejectedValue(new ErreurAstreinteVerrouillee())
     const { result } = renderHook(() => useModifierNature(), { wrapper: enveloppe })
 
-    const saisie = { libelle: 'Garde', code: 'GAR', ordre: 3, estAstreinte: true }
+    const saisie = { libelle: 'Manœuvre', code: 'MAN', ordre: 3, estAstreinte: true }
     await act(async () => {
       await result.current.mutateAsync({ id: 'n1', saisie }).catch(() => {})
     })

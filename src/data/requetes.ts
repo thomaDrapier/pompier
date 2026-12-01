@@ -6,10 +6,11 @@
 
 import type {
   LigneActivite,
+  LigneCoefficient,
   LigneGrade,
   LigneHistoriqueGrade,
   LigneNature,
-  LigneTaux,
+  LigneTarifBase,
 } from '@/data/conversions'
 import { traduireErreur } from '@/data/erreurs'
 import { lireActivitesPourCalcul } from '@/data/periode'
@@ -20,7 +21,10 @@ import { supabase } from '@/lib/supabase'
 export interface Referentiel {
   natures: LigneNature[]
   grades: LigneGrade[]
-  taux: LigneTaux[]
+  /** Tarifs de base par grade, à date d'effet (D-041). */
+  tarifsBase: LigneTarifBase[]
+  /** Coefficients par code de tarif, à date d'effet (D-041). */
+  coefficients: LigneCoefficient[]
 }
 
 /** Champs saisis pour créer ou modifier une activité (cahier des charges 3.2). */
@@ -32,15 +36,22 @@ export interface SaisieActivite {
 }
 
 export async function lireReferentiel(): Promise<Referentiel> {
-  const [natures, grades, taux] = await Promise.all([
+  const [natures, grades, tarifsBase, coefficients] = await Promise.all([
     supabase.from('activity_types').select('*').order('ordre'),
     supabase.from('grades').select('*').order('ordre'),
-    supabase.from('reference_rates').select('*').order('date_effet'),
+    supabase.from('grade_base_rates').select('*').order('date_effet'),
+    supabase.from('tarif_coefficients').select('*').order('date_effet'),
   ])
   if (natures.error) throw traduireErreur(natures.error)
   if (grades.error) throw traduireErreur(grades.error)
-  if (taux.error) throw traduireErreur(taux.error)
-  return { natures: natures.data, grades: grades.data, taux: taux.data }
+  if (tarifsBase.error) throw traduireErreur(tarifsBase.error)
+  if (coefficients.error) throw traduireErreur(coefficients.error)
+  return {
+    natures: natures.data,
+    grades: grades.data,
+    tarifsBase: tarifsBase.data,
+    coefficients: coefficients.data,
+  }
 }
 
 export async function lireHistoriqueGrades(userId: string): Promise<LigneHistoriqueGrade[]> {

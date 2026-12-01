@@ -1,18 +1,21 @@
-// Lectures et écritures du référentiel (grades, natures, taux), de
+// Lectures et écritures du référentiel (grades, natures, tarifs de base,
+// coefficients), de
 // l'historique de grades de l'utilisateur connecté et de son profil.
 // Aucune dépendance à React : ces fonctions sont appelées par les hooks.
 //
 // Les écritures du référentiel sont réservées à l'administrateur : la Row
 // Level Security les refuse pour tout autre utilisateur, quel que soit
-// l'écran. Les contraintes (doublons, taux négatif, verrou de « est une
-// astreinte », suppression d'un élément déjà utilisé) sont contrôlées par la
-// base et traduites en erreurs typées (src/data/erreurs.ts).
+// l'écran. Les contraintes (doublons, valeur négative, code de tarif, verrou
+// de « est une astreinte », suppression d'un élément déjà utilisé) sont
+// contrôlées par la base et traduites en erreurs typées (src/data/erreurs.ts).
 
+import type { CodeTarif, CodeTarifFixe } from '@/engine'
 import type {
+  LigneCoefficient,
   LigneGrade,
   LigneHistoriqueGrade,
   LigneNature,
-  LigneTaux,
+  LigneTarifBase,
 } from '@/data/conversions'
 import { estAdministrateur } from '@/data/conversions'
 import { traduireErreur, traduireErreurSuppression } from '@/data/erreurs'
@@ -75,7 +78,7 @@ export async function changerActifGrade(id: string, actif: boolean): Promise<Lig
   return data
 }
 
-/** Supprime un grade ; ErreurDejaServi s'il a déjà servi (taux ou historique de grade, D-018). */
+/** Supprime un grade ; ErreurDejaServi s'il a déjà servi (tarif de base ou historique de grade, D-018). */
 export async function supprimerGrade(id: string): Promise<void> {
   const { error } = await supabase.from('grades').delete().eq('id', id)
   if (error) throw traduireErreurSuppression(error)
@@ -96,6 +99,24 @@ export interface SaisieNature {
    * valeur enregistrée est conservée (case ajoutée à l'écran à l'étape 3.4).
    */
   estIntervention?: boolean
+  /**
+   * Code de tarif d'une nature à taux fixe (D-041). Absent : la valeur
+   * enregistrée est conservée, sauf pour une astreinte ou une intervention,
+   * qui n'ont pas de code (il est alors effacé, voir champCodeTarif).
+   */
+  codeTarif?: CodeTarifFixe | null
+}
+
+/**
+ * Valeur de `code_tarif` à écrire pour une saisie de nature (D-041) :
+ * - une astreinte ou une intervention n'a pas de code de tarif : null ;
+ * - sinon, le code saisi s'il est fourni ; absent, rien n'est écrit (la valeur
+ *   enregistrée est conservée ; l'écran Natures ne propose pas encore ce
+ *   champ, spécifications des écrans v1.4 à venir).
+ */
+export function champCodeTarif(saisie: SaisieNature): { code_tarif?: CodeTarifFixe | null } {
+  if (saisie.estAstreinte || saisie.estIntervention === true) return { code_tarif: null }
+  return saisie.codeTarif === undefined ? {} : { code_tarif: saisie.codeTarif }
 }
 
 /** Toutes les natures : actives d'abord, puis archivées, chacune par ordre d'affichage. */
@@ -120,6 +141,7 @@ export async function creerNature(saisie: SaisieNature): Promise<LigneNature> {
       ordre: saisie.ordre,
       est_astreinte: saisie.estAstreinte,
       ...(saisie.estIntervention === undefined ? {} : { est_intervention: saisie.estIntervention }),
+      ...champCodeTarif(saisie),
     })
     .select('*')
     .single()
@@ -142,6 +164,7 @@ export async function modifierNature(id: string, saisie: SaisieNature): Promise<
       ordre: saisie.ordre,
       est_astreinte: saisie.estAstreinte,
       ...(saisie.estIntervention === undefined ? {} : { est_intervention: saisie.estIntervention }),
+      ...champCodeTarif(saisie),
     })
     .eq('id', id)
     .select('*')
@@ -162,7 +185,7 @@ export async function changerActifNature(id: string, actif: boolean): Promise<Li
   return data
 }
 
-/** Supprime une nature ; ErreurDejaServi si elle a déjà servi (taux ou activité, D-018). */
+/** Supprime une nature ; ErreurDejaServi si elle a déjà servi (activité, D-018). */
 export async function supprimerNature(id: string): Promise<void> {
   const { error } = await supabase.from('activity_types').delete().eq('id', id)
   if (error) throw traduireErreurSuppression(error)
@@ -180,56 +203,40 @@ export async function natureUtilisee(id: string): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------------------
-// Taux du référentiel
+// Tarifs de base par grade (D-041)
+// Une nouvelle ligne est l'action normale ; correction et suppression servent
+// aux erreurs de saisie (D-019, D-020).
 // ---------------------------------------------------------------------------
 
-/** Champs saisis pour un nouveau taux (D-019). */
-export interface SaisieTaux {
+/** Champs saisis pour un nouveau tarif de base. */
+export interface SaisieTarifBase {
   gradeId: string
-  natureId: string
-  /** Euros par heure, 2 décimales au plus, positif ou nul (D-027). */
-  tauxHoraire: number
-  /** AAAA-MM-JJ */
+  /** Euros par heure, 2 décimales au plus, positif ou nul (D-027, D-041). */
+  montantHoraire: number
+  /** AAAA-MM-JJ ; une seule ligne par grade et par date d'effet. */
   dateEffet: string
 }
 
-/** Correction d'une ligne de taux (erreur de saisie, D-019). */
-export interface CorrectionTaux {
-  tauxHoraire: number
+/** Correction d'une ligne de tarif de base (erreur de saisie, D-019). */
+export interface CorrectionTarifBase {
+  montantHoraire: number
   dateEffet: string
 }
 
-/** Taux d'un grade, toutes natures confondues, par date d'effet croissante. */
-export async function lireTauxDuGrade(gradeId: string): Promise<LigneTaux[]> {
-  const { data, error } = await supabase
-    .from('reference_rates')
-    .select('*')
-    .eq('grade_id', gradeId)
-    .order('date_effet')
+/** Tarifs de base de tous les grades, par date d'effet croissante. */
+export async function lireTarifsBase(): Promise<LigneTarifBase[]> {
+  const { data, error } = await supabase.from('grade_base_rates').select('*').order('date_effet')
   if (error) throw traduireErreur(error)
   return data
 }
 
-/** Historique des taux d'un couple grade × nature, du plus récent au plus ancien. */
-export async function lireHistoriqueTaux(gradeId: string, natureId: string): Promise<LigneTaux[]> {
+/** Ajoute un tarif de base ; ErreurDoublon ou ErreurValeurNegative en cas de refus. */
+export async function creerTarifBase(saisie: SaisieTarifBase): Promise<LigneTarifBase> {
   const { data, error } = await supabase
-    .from('reference_rates')
-    .select('*')
-    .eq('grade_id', gradeId)
-    .eq('activity_type_id', natureId)
-    .order('date_effet', { ascending: false })
-  if (error) throw traduireErreur(error)
-  return data
-}
-
-/** Ajoute un taux (« Nouveau taux ») ; ErreurDoublon ou ErreurTauxNegatif en cas de refus. */
-export async function creerTaux(saisie: SaisieTaux): Promise<LigneTaux> {
-  const { data, error } = await supabase
-    .from('reference_rates')
+    .from('grade_base_rates')
     .insert({
       grade_id: saisie.gradeId,
-      activity_type_id: saisie.natureId,
-      taux_horaire: saisie.tauxHoraire,
+      montant_horaire: saisie.montantHoraire,
       date_effet: saisie.dateEffet,
     })
     .select('*')
@@ -238,11 +245,14 @@ export async function creerTaux(saisie: SaisieTaux): Promise<LigneTaux> {
   return data
 }
 
-/** Corrige le taux et la date d'effet d'une ligne (D-019). */
-export async function corrigerTaux(id: string, correction: CorrectionTaux): Promise<LigneTaux> {
+/** Corrige le montant et la date d'effet d'une ligne de tarif de base (D-019). */
+export async function corrigerTarifBase(
+  id: string,
+  correction: CorrectionTarifBase,
+): Promise<LigneTarifBase> {
   const { data, error } = await supabase
-    .from('reference_rates')
-    .update({ taux_horaire: correction.tauxHoraire, date_effet: correction.dateEffet })
+    .from('grade_base_rates')
+    .update({ montant_horaire: correction.montantHoraire, date_effet: correction.dateEffet })
     .eq('id', id)
     .select('*')
     .single()
@@ -250,9 +260,67 @@ export async function corrigerTaux(id: string, correction: CorrectionTaux): Prom
   return data
 }
 
-/** Supprime une ligne de taux (D-019) : les activités reprennent le taux précédent, ou « taux manquant ». */
-export async function supprimerTaux(id: string): Promise<void> {
-  const { error } = await supabase.from('reference_rates').delete().eq('id', id)
+/** Supprime une ligne de tarif de base (D-019) : ligne précédente, ou « taux manquant ». */
+export async function supprimerTarifBase(id: string): Promise<void> {
+  const { error } = await supabase.from('grade_base_rates').delete().eq('id', id)
+  if (error) throw traduireErreur(error)
+}
+
+// ---------------------------------------------------------------------------
+// Coefficients par code de tarif (D-041)
+// ---------------------------------------------------------------------------
+
+/** Champs saisis pour un nouveau coefficient. */
+export interface SaisieCoefficient {
+  code: CodeTarif
+  /** 4 décimales au plus, positif ou nul (D-041). */
+  coefficient: number
+  /** AAAA-MM-JJ ; une seule ligne par code et par date d'effet. */
+  dateEffet: string
+}
+
+/** Correction d'une ligne de coefficient (erreur de saisie, D-019). */
+export interface CorrectionCoefficient {
+  coefficient: number
+  dateEffet: string
+}
+
+/** Coefficients de tous les codes, par date d'effet croissante. */
+export async function lireCoefficients(): Promise<LigneCoefficient[]> {
+  const { data, error } = await supabase.from('tarif_coefficients').select('*').order('date_effet')
+  if (error) throw traduireErreur(error)
+  return data
+}
+
+/** Ajoute un coefficient ; ErreurDoublon, ErreurValeurNegative ou ErreurCodeTarifInvalide en cas de refus. */
+export async function creerCoefficient(saisie: SaisieCoefficient): Promise<LigneCoefficient> {
+  const { data, error } = await supabase
+    .from('tarif_coefficients')
+    .insert({ code: saisie.code, coefficient: saisie.coefficient, date_effet: saisie.dateEffet })
+    .select('*')
+    .single()
+  if (error) throw traduireErreur(error)
+  return data
+}
+
+/** Corrige le coefficient et la date d'effet d'une ligne (D-019). */
+export async function corrigerCoefficient(
+  id: string,
+  correction: CorrectionCoefficient,
+): Promise<LigneCoefficient> {
+  const { data, error } = await supabase
+    .from('tarif_coefficients')
+    .update({ coefficient: correction.coefficient, date_effet: correction.dateEffet })
+    .eq('id', id)
+    .select('*')
+    .single()
+  if (error) throw traduireErreur(error)
+  return data
+}
+
+/** Supprime une ligne de coefficient (D-019) : ligne précédente, ou « taux manquant ». */
+export async function supprimerCoefficient(id: string): Promise<void> {
+  const { error } = await supabase.from('tarif_coefficients').delete().eq('id', id)
   if (error) throw traduireErreur(error)
 }
 

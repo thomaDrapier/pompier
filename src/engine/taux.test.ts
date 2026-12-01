@@ -6,14 +6,16 @@ import {
   gradeEnVigueur,
   ligneEnVigueur,
   prochaineLigne,
-  resoudreTaux,
+  resoudreTarifs,
   statutLigne,
-  tauxDuCouple,
-  tauxEnVigueur,
+  tarifBaseEnVigueur,
+  tarifsDuGrade,
+  coefficientEnVigueur,
+  coefficientsDuCode,
 } from './taux'
-import type { HistoriqueGrade, Taux } from './types'
+import type { Coefficient, HistoriqueGrade, TarifBase, Tarifs } from './types'
 
-// Tous les taux de ce fichier sont fictifs.
+// Tous les tarifs de base de ce fichier sont fictifs.
 
 describe('dateParis', () => {
   it("donne la date calendaire de Paris, en été comme en hiver", () => {
@@ -68,86 +70,97 @@ describe('gradeEnVigueur', () => {
   })
 })
 
-describe('tauxEnVigueur', () => {
-  const taux: Taux[] = [
-    { gradeId: 'sapeur', natureId: 'intervention', centimesParHeure: 1300, dateEffet: '2027-01-01' },
-    { gradeId: 'sapeur', natureId: 'intervention', centimesParHeure: 1200, dateEffet: '2026-01-01' },
-    { gradeId: 'sapeur', natureId: 'astreinte', centimesParHeure: 200, dateEffet: '2026-01-01' },
-    { gradeId: 'caporal', natureId: 'intervention', centimesParHeure: 1400, dateEffet: '2026-01-01' },
+describe('tarifBaseEnVigueur et coefficientEnVigueur (D-041)', () => {
+  const tarifsBase: TarifBase[] = [
+    { gradeId: 'sapeur', centimesParHeure: 1100, dateEffet: '2027-01-01' },
+    { gradeId: 'sapeur', centimesParHeure: 1000, dateEffet: '2026-01-01' },
+    { gradeId: 'caporal', centimesParHeure: 1200, dateEffet: '2026-01-01' },
+  ]
+  const coefficients: Coefficient[] = [
+    { code: 'B', dixMilliemes: 20000, dateEffet: '2026-01-01' },
+    { code: 'B', dixMilliemes: 22000, dateEffet: '2027-01-01' },
+    { code: 'ASTREINTE', dixMilliemes: 900, dateEffet: '2026-01-01' },
   ]
 
-  it('choisit la ligne du bon couple (grade, nature)', () => {
-    expect(tauxEnVigueur(taux, 'sapeur', 'astreinte', '2026-06-26')).toBe(200)
-    expect(tauxEnVigueur(taux, 'caporal', 'intervention', '2026-06-26')).toBe(1400)
+  it('choisit la ligne du bon grade ou du bon code', () => {
+    expect(tarifBaseEnVigueur(tarifsBase, 'caporal', '2026-06-26')).toBe(1200)
+    expect(coefficientEnVigueur(coefficients, 'ASTREINTE', '2026-06-26')).toBe(900)
   })
 
-  it("garde l'ancien taux jusqu'à la veille de la nouvelle date d'effet", () => {
-    expect(tauxEnVigueur(taux, 'sapeur', 'intervention', '2026-12-31')).toBe(1200)
+  it("garde l'ancienne ligne jusqu'à la veille de la nouvelle date d'effet", () => {
+    expect(tarifBaseEnVigueur(tarifsBase, 'sapeur', '2026-12-31')).toBe(1000)
+    expect(coefficientEnVigueur(coefficients, 'B', '2026-12-31')).toBe(20000)
   })
 
-  it("applique le nouveau taux dès le jour de sa date d'effet", () => {
-    expect(tauxEnVigueur(taux, 'sapeur', 'intervention', '2027-01-01')).toBe(1300)
+  it("applique la nouvelle ligne dès le jour de sa date d'effet", () => {
+    expect(tarifBaseEnVigueur(tarifsBase, 'sapeur', '2027-01-01')).toBe(1100)
+    expect(coefficientEnVigueur(coefficients, 'B', '2027-01-01')).toBe(22000)
   })
 
-  it("renvoie null sans taux pour le couple, ou avant la première date d'effet", () => {
-    expect(tauxEnVigueur(taux, 'caporal', 'astreinte', '2026-06-26')).toBeNull()
-    expect(tauxEnVigueur(taux, 'sapeur', 'intervention', '2025-12-31')).toBeNull()
+  it("renvoie null sans ligne, ou avant la première date d'effet", () => {
+    expect(tarifBaseEnVigueur(tarifsBase, 'sergent', '2026-06-26')).toBeNull()
+    expect(tarifBaseEnVigueur(tarifsBase, 'sapeur', '2025-12-31')).toBeNull()
+    expect(coefficientEnVigueur(coefficients, 'A', '2026-06-26')).toBeNull()
+  })
+
+  it('tarifsDuGrade et coefficientsDuCode ne gardent que leurs lignes, objets reçus compris', () => {
+    expect(tarifsDuGrade(tarifsBase, 'sapeur')).toEqual([tarifsBase[0], tarifsBase[1]])
+    expect(coefficientsDuCode(coefficients, 'B')).toEqual([coefficients[0], coefficients[1]])
   })
 })
 
-describe('resoudreTaux (cahier des charges 3.5)', () => {
+describe('resoudreTarifs (cahier des charges 3.5, D-040)', () => {
   const historique: HistoriqueGrade[] = [{ gradeId: 'sapeur', dateEffet: '2025-01-01' }]
-  const taux: Taux[] = [
-    { gradeId: 'sapeur', natureId: 'intervention', centimesParHeure: 1200, dateEffet: '2026-01-01' },
-    { gradeId: 'sapeur', natureId: 'intervention', centimesParHeure: 1300, dateEffet: '2027-01-01' },
-  ]
+  const tarifs: Tarifs = {
+    tarifsBase: [
+      { gradeId: 'sapeur', centimesParHeure: 1000, dateEffet: '2026-01-01' },
+      { gradeId: 'sapeur', centimesParHeure: 1100, dateEffet: '2027-01-01' },
+      { gradeId: 'caporal', centimesParHeure: 1200, dateEffet: '2025-01-01' },
+    ],
+    coefficients: [
+      { code: 'A', dixMilliemes: 10000, dateEffet: '2026-01-01' },
+      { code: 'A', dixMilliemes: 11000, dateEffet: '2027-01-01' },
+    ],
+  }
 
-  it("une activité antérieure à la nouvelle date d'effet garde l'ancien taux", () => {
-    expect(resoudreTaux(paris('2026-12-15 10:00'), 'intervention', historique, taux)).toBe(1200)
+  function resoudre(debut: string, grades: HistoriqueGrade[] = historique) {
+    const resolus = resoudreTarifs(paris(debut), ['A', 'B'], grades, tarifs)
+    return {
+      base: resolus.centimesParHeure,
+      a: resolus.coefficients.get('A'),
+      b: resolus.coefficients.get('B'),
+    }
+  }
+
+  it("une activité antérieure à la nouvelle date d'effet garde les anciennes lignes", () => {
+    expect(resoudre('2026-12-15 10:00')).toEqual({ base: 1000, a: 10000, b: null })
   })
 
-  it("une activité qui commence le jour de la date d'effet prend le nouveau taux", () => {
-    expect(resoudreTaux(paris('2027-01-01 10:00'), 'intervention', historique, taux)).toBe(1300)
+  it("une activité qui commence le jour de la date d'effet prend les nouvelles lignes", () => {
+    expect(resoudre('2027-01-01 10:00')).toEqual({ base: 1100, a: 11000, b: null })
   })
 
-  it("frontière de fuseau : début le 31/12 à 23:30 (Paris) → ancien taux", () => {
-    expect(resoudreTaux(paris('2026-12-31 23:30'), 'intervention', historique, taux)).toBe(1200)
+  it('frontière de fuseau : début le 31/12 à 23:30 (Paris) → anciennes lignes', () => {
+    expect(resoudre('2026-12-31 23:30')).toEqual({ base: 1000, a: 10000, b: null })
   })
 
-  it("frontière de fuseau, cas miroir : début le 01/01 à 00:30 (Paris, 31/12 à 23:30 UTC) → nouveau taux", () => {
-    expect(resoudreTaux(paris('2027-01-01 00:30'), 'intervention', historique, taux)).toBe(1300)
+  it('frontière de fuseau, cas miroir : début le 01/01 à 00:30 (Paris, 31/12 à 23:30 UTC) → nouvelles lignes', () => {
+    expect(resoudre('2027-01-01 00:30')).toEqual({ base: 1100, a: 11000, b: null })
   })
 
-  describe('changement de grade au 01/01/2027', () => {
-    const historiqueAvecPromotion: HistoriqueGrade[] = [
+  it('changement de grade au 01/01/2027 : tarif de base du grade en vigueur à la date de début', () => {
+    const avecPromotion: HistoriqueGrade[] = [
       { gradeId: 'sapeur', dateEffet: '2025-01-01' },
       { gradeId: 'caporal', dateEffet: '2027-01-01' },
     ]
-    const tauxParGrade: Taux[] = [
-      { gradeId: 'sapeur', natureId: 'intervention', centimesParHeure: 1200, dateEffet: '2025-01-01' },
-      { gradeId: 'caporal', natureId: 'intervention', centimesParHeure: 1400, dateEffet: '2025-01-01' },
-    ]
-
-    it('début le 31/12 à 23:30 (Paris) → ancien grade', () => {
-      expect(
-        resoudreTaux(paris('2026-12-31 23:30'), 'intervention', historiqueAvecPromotion, tauxParGrade),
-      ).toBe(1200)
-    })
-
-    it('début le 01/01 à 00:30 (Paris, 31/12 à 23:30 UTC) → nouveau grade', () => {
-      expect(
-        resoudreTaux(paris('2027-01-01 00:30'), 'intervention', historiqueAvecPromotion, tauxParGrade),
-      ).toBe(1400)
-    })
+    expect(resoudre('2026-12-31 23:30', avecPromotion).base).toBe(1000)
+    expect(resoudre('2027-01-01 00:30', avecPromotion).base).toBe(1200)
   })
 
-  it('renvoie null sans taux pour le couple (grade, nature)', () => {
-    expect(resoudreTaux(paris('2026-06-26 08:00'), 'astreinte', historique, taux)).toBeNull()
-  })
-
-  it("renvoie null sans grade en vigueur à la date de l'activité", () => {
-    expect(resoudreTaux(paris('2024-06-26 08:00'), 'intervention', historique, taux)).toBeNull()
-    expect(resoudreTaux(paris('2026-06-26 08:00'), 'intervention', [], taux)).toBeNull()
+  it("tarif de base null sans grade en vigueur, ou sans tarif pour le grade à la date", () => {
+    expect(resoudre('2024-06-26 08:00').base).toBeNull()
+    expect(resoudre('2026-06-26 08:00', []).base).toBeNull()
+    expect(resoudre('2025-06-26 08:00').base).toBeNull()
   })
 })
 
@@ -227,18 +240,5 @@ describe('estDateEffetPassee', () => {
     const maintenant = paris('2027-01-01 00:30')
 
     expect(estDateEffetPassee('2027-01-01', maintenant)).toBe(true)
-  })
-})
-
-describe('tauxDuCouple', () => {
-  it('ne garde que les taux du couple (grade, nature), objets reçus compris', () => {
-    const taux = [
-      { gradeId: 'sapeur', natureId: 'astreinte', centimesParHeure: 200, dateEffet: '2026-01-01', id: 't1' },
-      { gradeId: 'sapeur', natureId: 'intervention', centimesParHeure: 1200, dateEffet: '2026-01-01', id: 't2' },
-      { gradeId: 'caporal', natureId: 'astreinte', centimesParHeure: 300, dateEffet: '2026-01-01', id: 't3' },
-      { gradeId: 'sapeur', natureId: 'astreinte', centimesParHeure: 250, dateEffet: '2027-01-01', id: 't4' },
-    ]
-
-    expect(tauxDuCouple(taux, 'sapeur', 'astreinte').map((ligne) => ligne.id)).toEqual(['t1', 't4'])
   })
 })

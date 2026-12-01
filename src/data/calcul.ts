@@ -2,14 +2,9 @@
 // puis sélection des activités de la période. Fonction pure.
 
 import { calculerActivites, totaliser } from '@/engine'
-import type { ResultatActivite, Totaux } from '@/engine'
-import { versActivite, versHistoriqueGrade, versNature, versTaux } from '@/data/conversions'
-import type {
-  LigneActivite,
-  LigneHistoriqueGrade,
-  LigneNature,
-  LigneTaux,
-} from '@/data/conversions'
+import type { ResultatActivite, Tarifs, Totaux } from '@/engine'
+import { versActivite, versHistoriqueGrade, versNature } from '@/data/conversions'
+import type { LigneActivite, LigneHistoriqueGrade, LigneNature } from '@/data/conversions'
 import { estDansPeriode } from '@/data/periode'
 import type { Periode } from '@/data/periode'
 
@@ -30,12 +25,13 @@ export interface CalculPeriode {
  *   travaille sur l'ensemble élargi pour que les déductions et la détection des
  *   chevauchements soient exactes ; seuls les résultats des activités de la
  *   période sont ensuite conservés et totalisés.
+ * @param tarifs tarifs de base et coefficients, déjà convertis (versTarifs)
  */
 export function calculerPeriode(
   lignes: readonly LigneActivite[],
   natures: readonly LigneNature[],
   historiqueGrades: readonly LigneHistoriqueGrade[],
-  taux: readonly LigneTaux[],
+  tarifs: Tarifs,
   periode: Periode,
 ): CalculPeriode {
   const triees = lignes.toSorted(
@@ -47,7 +43,7 @@ export function calculerPeriode(
     triees.map(versActivite),
     naturesMoteur,
     historiqueGrades.map(versHistoriqueGrade),
-    taux.map(versTaux),
+    tarifs,
   )
 
   const activites: LigneActivite[] = []

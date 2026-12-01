@@ -2,7 +2,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import { cles } from '@/data/cles'
 
 /**
- * Après une écriture du référentiel (grade, nature, taux) ou de l'historique
+ * Après une écriture du référentiel (grade, nature, tarif de base,
+ * coefficient) ou de l'historique
  * de grades, marque périmées toutes les lectures dont dépendent les écrans et
  * les calculs de période : référentiel, historiques de grades et activités.
  *
