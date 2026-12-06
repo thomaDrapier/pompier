@@ -534,7 +534,7 @@
   - Montant d'une activité : somme exacte de ses tranches, arrondie une seule fois au centime le plus proche (demi vers le haut).
   - « Taux manquant » (D-011) : aucun grade à la date, aucun tarif de base pour ce grade à la date, aucun coefficient pour un code nécessaire à la date, ou nature à taux fixe sans code de tarif.
 - **Conséquences** : moteur de calcul et tests ; restitutions (détail des montants par tarif) ; cahier des charges v1.23 (sections 3.3, 3.5, 3.6, 3.7, 9, 11 et 13). Remplace l'hypothèse de proratisation à la minute pour les interventions (section 11). D-033 (rattachement des montants) inchangée.
-- **Statut** : intégrée au cahier des charges v1.23
+- **Statut** : intégrée au cahier des charges v1.23 ; modifiée par D-044, D-045 et D-046
 
 ## D-041 — Modèle du référentiel : tarifs de base et coefficients
 - **Date** : 01/12/2026
@@ -573,4 +573,41 @@
   - Écrans provisoires : `/admin/taux` et la section « Taux de mon grade » de Paramètres affichent « Écran en cours de refonte. » ; les fonctions d'affichage et de saisie de l'ancienne grille (taux d'un couple, textes « €/h depuis le… », lecture du champ « Taux », choix du grade de la grille) sont retirées.
   - Tests : les tests existants utilisent des coefficients de test fictifs (A 0,6, B 1,2, C 0,9, D 0,5, ASTREINTE 0,1, tarif de base 20,00 €/h), choisis pour des taux effectifs ronds ; les scénarios du règlement (`src/engine/reglement.test.ts`) utilisent les coefficients du règlement et un tarif de base fictif de 10,00 €/h. Les parcours e2e placent les interventions de jour un jour ordinaire du mois en cours (`jourOrdinaireDuMois`), pour rester justes quel que soit le mois ; les tests RLS créent leurs coefficients à des dates d'effet de 1901 et 1902, propres à chaque fichier.
 - **Conséquences** : `supabase/migrations/20261201120000_tarifs_reglement.sql`, `supabase/seed.sql`, `src/engine/` (`feries.ts`, `tranches.ts`, `remuneration.ts`, `codes-tarif.ts`, `taux.ts`, `index.ts`, `regroupement.ts`, `types.ts`), `src/data/`, `src/hooks/`, `src/features/admin/`, `src/features/parametres/`, `src/types/database.ts`, `tests/`, `README.md`. Impact métier : répartition du montant entre les codes de tarif ; effacement du code de tarif d'une nature qui devient astreinte ou intervention.
-- **Statut** : à valider
+- **Statut** : à valider ; modifiée par D-044, D-045 et D-046
+
+## D-044 — Durée payée, placement du temps ajouté et arrondi des interventions
+- **Date** : 06/12/2026
+- **Origine** : projet Claude
+- **Contexte** : comparaison avec un état des indemnités réel du SDIS du Nord (octobre 2026). Une intervention à cheval sur 22 h (vendredi 21:51–22:51 : 0,15 h au tarif A, 0,85 h au tarif B, 16,23 €) n'est pas reproduite par D-040 et D-043 (16,22 €). La feuille montre que le SDIS repousse l'heure de fin à la fin payée et arrondit les durées au centième d'heure (vendredi 21:04–22:19 : 0,93 h + 0,32 h, 13,77 €, contre 13,74 € en minutes exactes).
+- **Décision** :
+  - Durée payée d'une intervention (inchangée) : max(60 min, durée réelle arrondie au quart d'heure supérieur).
+  - Fin payée = début + durée payée. Le découpage en tranches (limites 7 h et 22 h de Paris, jour apprécié pour chaque tranche) s'applique à la plage [début, fin payée] : le temps ajouté est payé au tarif de la tranche où il tombe, et non plus au tarif de la tranche de début.
+  - Les minutes de la plage payée sont regroupées par code de tarif (A, B, C). Pour chaque code : durée convertie en centièmes d'heure arrondis au plus proche ; montant du code = centièmes × tarif de base × coefficient, arrondi au centime le plus proche (demi vers le haut). Montant de l'intervention = somme des montants des codes.
+  - Réengagement (intervention qui commence à la fin d'une autre) : aucune règle particulière ; chaque intervention a sa propre première heure due. Écart accepté avec le SDIS.
+  - Les durées affichées des interventions restent les durées réelles.
+- **Conséquences** : moteur (`src/engine/tranches.ts`, `src/engine/remuneration.ts`) et tests ; cahier des charges v1.24 (sections 3.5, 9 et 13). Remplace dans D-040 le paiement du temps ajouté au tarif de la tranche de début et l'arrondi unique des interventions ; remplace dans D-043 l'affectation du temps ajouté au code de la tranche de début et la somme exacte des numérateurs pour les interventions.
+- **Statut** : intégrée au cahier des charges v1.24
+
+## D-045 — Déduction des interventions sur l'astreinte : plage payée
+- **Date** : 06/12/2026
+- **Origine** : projet Claude
+- **Contexte** : sur le même état, la colonne « Déduit » retire la durée payée des interventions (1,00 h pour une intervention payée une heure), et non leur durée réelle. Le cahier des charges (3.4, 3.5) retenait la durée réelle.
+- **Décision** :
+  - Dans la règle de déduction (3.4), la plage d'une intervention est sa plage payée [début, fin payée] (D-044). La plage des autres natures reste leur plage réelle.
+  - Règle d'union inchangée : durée nette = durée de (A privé de B), B étant l'union de ces plages ; seule la partie commune avec l'astreinte est déduite ; pas de double déduction, plages payées qui se chevauchent comprises.
+  - La plage payée ne dépend pas du taux : une intervention en « taux manquant » est déduite avec sa plage payée.
+- **Conséquences** : moteur (déduction) et tests ; l'exemple de référence du 26/06/2026 donne 3 h 00 nettes (au lieu de 3 h 15) ; cahier des charges v1.24 (sections 3.4, 3.5, 9). Remplace, dans D-040, la déduction par la durée réelle des interventions.
+- **Statut** : intégrée au cahier des charges v1.24
+
+## D-046 — Arrondi des durées d'astreinte au centième d'heure
+- **Date** : 06/12/2026
+- **Origine** : projet Claude
+- **Contexte** : sur le même état, durée déduite et durée nette d'une astreinte sont exprimées en centièmes d'heure arrondis (une intervention de 05:47 à 06:47 à cheval sur deux astreintes est déduite 0,22 h de la première, 13 min, et 0,28 h de la seconde, 17 min) ; le montant est calculé sur la durée nette arrondie (13,78 h × 8,77 € × 9 % = 10,88 €).
+- **Décision** :
+  - Pour chaque astreinte : durée déclarée en centièmes d'heure arrondis au plus proche.
+  - Partie déduite = astreinte ∩ B (D-045). Chaque morceau continu de cette partie (intervalle maximal, morceaux contigus fusionnés) est converti en centièmes d'heure arrondis au plus proche ; durée déduite = somme de ces centièmes. Sans chevauchement entre activités, cela revient à arrondir la part de chaque activité, comme le SDIS.
+  - Durée nette (centièmes) = max(0, déclarée − déduite).
+  - Montant = durée nette (centièmes) × tarif de base × coefficient ASTREINTE, arrondi au centime le plus proche (demi vers le haut).
+  - Inchangé : la ventilation des durées d'astreinte par période (D-033) reste calculée en minutes exactes pour les restitutions ; les natures à taux fixe gardent la durée réelle en minutes et un arrondi unique (points à réexaminer).
+- **Conséquences** : moteur (astreintes) et tests ; cahier des charges v1.24 (sections 3.4, 3.5, 9). Remplace l'arrondi unique en minutes exactes de D-040 et D-043 pour les astreintes.
+- **Statut** : intégrée au cahier des charges v1.24

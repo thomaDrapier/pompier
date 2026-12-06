@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.23 |
-| **Date** | 01/12/2026 |
+| **Version** | 1.24 |
+| **Date** | 06/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
 | **Destinataire** | Projet de développement (projet Claude et Claude Code) |
@@ -106,9 +106,9 @@ Liste fixe, gérée uniquement par l'administrateur dans le référentiel. Liste
 
 **La durée nette d'astreinte est la durée des astreintes moins la durée de toutes les autres activités, quelle que soit leur nature, qui se déroulent pendant les astreintes.**
 
-**Formulation rigoureuse :** soit A l'union des plages d'astreinte et B l'union des plages de toutes les autres activités. Durée nette d'astreinte = durée de (A privé de B). Utiliser l'union des plages évite de déduire deux fois un même créneau lorsque deux activités se recouvrent. Deux astreintes ne pouvant pas se chevaucher (3.2), la durée nette de chaque astreinte est sa plage privée de B, et la durée nette totale est la somme des durées nettes des astreintes. Une astreinte en chevauchement avec une autre astreinte, si une telle donnée existe malgré le contrôle, est signalée « chevauchement d'astreintes » et exclue des totaux, avec une alerte visible.
+**Formulation rigoureuse :** soit A l'union des plages d'astreinte et B l'union des plages de toutes les autres activités, la plage d'une intervention étant sa plage payée [début, fin payée] (3.5, D-045) et celle des autres natures leur plage réelle. Durée nette d'astreinte = durée de (A privé de B). Utiliser l'union des plages évite de déduire deux fois un même créneau lorsque deux activités se recouvrent. Deux astreintes ne pouvant pas se chevaucher (3.2), la durée nette de chaque astreinte est sa plage privée de B, et la durée nette totale est la somme des durées nettes des astreintes. Une astreinte en chevauchement avec une autre astreinte, si une telle donnée existe malgré le contrôle, est signalée « chevauchement d'astreintes » et exclue des totaux, avec une alerte visible. Durées en centièmes d'heure (D-046) : la durée déclarée et chaque morceau continu de la partie déduite sont arrondis au centième d'heure le plus proche ; durée nette = max(0, déclarée − somme des morceaux déduits).
 
-*Figure 2 — Exemple de référence du 26/06/2026 : astreinte 08h00–12h00, intervention 08h00–08h45, astreinte nette 3 h 15*
+*Figure 2 — Exemple de référence du 26/06/2026 : astreinte 08h00–12h00, intervention 08h00–08h45 payée jusqu'à 09h00, astreinte nette 3 h 00*
 
 ```mermaid
 gantt
@@ -117,9 +117,9 @@ gantt
     section Astreinte déclarée
     08h00–12h00 · 4 h 00        :a1, 08:00, 12:00
     section Activité pendant l'astreinte
-    Intervention · 0 h 45       :crit, i1, 08:00, 08:45
+    Intervention · payée 1 h 00 :crit, i1, 08:00, 09:00
     section Astreinte nette
-    08h45–12h00 · 3 h 15        :done, n1, 08:45, 12:00
+    09h00–12h00 · 3 h 00        :done, n1, 09:00, 12:00
 ```
 
 **Cas limites à couvrir par des tests automatisés :**
@@ -131,7 +131,10 @@ gantt
 - astreinte intégralement consommée par une intervention (durée nette = 0) ;
 - astreinte à cheval sur le changement d'heure ;
 - deux astreintes contiguës (autorisées, aucune déduction mutuelle) ;
-- deux astreintes qui se chevauchent (anomalie signalée, exclues des totaux).
+- deux astreintes qui se chevauchent (anomalie signalée, exclues des totaux) ;
+- intervention dont la plage payée dépasse la fin de l'astreinte (seule la partie commune est déduite) ;
+- intervention dont la plage réelle finit avant l'astreinte mais dont la plage payée y entre ;
+- intervention à cheval sur deux astreintes séparées par un intervalle (chaque partie commune arrondie au centième).
 
 ### 3.5 Calcul de la rémunération
 
@@ -142,11 +145,13 @@ gantt
 **Interventions (mode « intervention », règlement p. 40, art. 23 et 24) :**
 
 - **Tarifs :** tarif A (coefficient du code A) de 7 h à 22 h ; tarif B de 22 h à 7 h, tous les jours ; tarif C de 7 h à 22 h le dimanche et les jours fériés. Pas de cumul : la nuit relève toujours du tarif B, y compris un dimanche ou un jour férié.
-- **Découpage par tranche :** une intervention à cheval sur 7 h ou 22 h est découpée en tranches, chaque tranche étant payée à son tarif ; le jour (dimanche, jour férié) s'apprécie pour chaque tranche, en heure de Paris.
-- **Durée payée :** la première heure est due ; au-delà, tout quart d'heure commencé est dû. Durée payée = max(60 min, durée réelle arrondie au quart d'heure supérieur). Le temps ajouté (durée payée moins durée réelle) est payé au tarif de la tranche où l'intervention commence.
-- Les durées affichées et la déduction sur les astreintes (3.4) restent les durées réelles.
+- **Durée payée :** la première heure est due ; au-delà, tout quart d'heure commencé est dû. Durée payée = max(60 min, durée réelle arrondie au quart d'heure supérieur).
+- **Fin payée et découpage (D-044) :** fin payée = début + durée payée. La plage [début, fin payée] est découpée aux limites 7 h et 22 h, chaque tranche étant payée à son tarif ; le jour (dimanche, jour férié) s'apprécie pour chaque tranche, en heure de Paris. Le temps ajouté est donc payé au tarif de la tranche où il tombe.
+- **Arrondi des interventions (D-044) :** les minutes sont regroupées par code de tarif ; la durée de chaque code est convertie en centièmes d'heure arrondis au plus proche ; le montant de chaque code (centièmes × tarif de base × coefficient) est arrondi au centime le plus proche (demi vers le haut) ; le montant de l'intervention est la somme des montants des codes.
+- Les durées affichées restent les durées réelles ; la déduction sur les astreintes (3.4) utilise la plage payée (D-045).
+- Réengagement : aucune règle particulière, chaque intervention a sa propre première heure due (D-044).
 
-**Astreintes (mode « astreinte », règlement p. 40, art. 25) :** montant = durée nette (règle de déduction de 3.4) × tarif de base × coefficient ASTREINTE (taux d'astreinte), tous les jours, sans majoration. La durée utilisée est la durée nette, et non la durée déclarée.
+**Astreintes (mode « astreinte », règlement p. 40, art. 25) :** montant = durée nette en centièmes d'heure (3.4, D-046) × tarif de base × coefficient ASTREINTE, arrondi au centime le plus proche (demi vers le haut), tous les jours, sans majoration. La durée utilisée est la durée nette, et non la durée déclarée.
 
 **Autres natures (mode « taux fixe ») :** montant = durée réelle × tarif de base × coefficient du code de tarif choisi pour la nature (par exemple D pour les manœuvres, les stages et les tâches administratives ; A pour un formateur, règlement p. 41 et 42).
 
@@ -154,7 +159,7 @@ gantt
 
 **Règles écrites dans le moteur de calcul :** les plages horaires (7 h / 22 h) et la liste des jours fériés sont écrites dans le moteur de calcul, testées et documentées ; les modifier demande une nouvelle décision. Les montants (tarifs de base) et les coefficients restent dans le référentiel.
 
-**Arrondi :** le montant d'une activité est la somme exacte de ses tranches, arrondie une seule fois au centime le plus proche (demi vers le haut).
+**Arrondi :** interventions et astreintes : voir ci-dessus (D-044, D-046). Natures à taux fixe : montant arrondi une seule fois au centime le plus proche (demi vers le haut).
 
 **Résolution du tarif et des coefficients** pour une activité de nature N, de début D, pour un utilisateur de grade G à la date D :
 
@@ -189,7 +194,7 @@ flowchart TD
     IN --> K
     TFC --> K
     K -- non --> E
-    K -- oui --> R["<b>Montant</b><br/>somme exacte des tranches × tarif de base,<br/>arrondie une fois au centime"]
+    K -- oui --> R["<b>Montant</b><br/>intervention, astreinte : centièmes d'heure<br/>× tarif de base, arrondi au centime par code ;<br/>taux fixe : arrondi une fois au centime"]
     style R fill:#DFF0E0,stroke:#2E7D32
     style E fill:#F8DEDC,stroke:#B3261E
 ```
@@ -200,13 +205,13 @@ flowchart TD
 
 | Activité | Tarif | Durée payée | Calcul | Montant |
 |---|---|---|---|---|
-| Vendredi 26/06/2026, astreinte 08h00–12h00 | ASTREINTE | 3 h 15 (durée nette) | 3,25 h × 10,00 € × 0,09 = 2,925 € | 2,93 € |
+| Vendredi 26/06/2026, astreinte 08h00–12h00 | ASTREINTE | 3,00 h (durée nette) | 3,00 h × 10,00 € × 0,09 = 2,70 € | 2,70 € |
 | Vendredi 26/06/2026, intervention 08h00–08h45 | A | 1 h 00 (0 h 45 réelles : première heure due) | 1 h × 10,00 € × 1 | 10,00 € |
 | Vendredi 26/06/2026, intervention 14h05–15h22 | A | 1 h 30 (1 h 17 réelles : quart d'heure commencé dû) | 1,5 h × 10,00 € × 1 | 15,00 € |
-| Dimanche 28/06/2026, intervention 21h50–22h20 | C puis B | 1 h 00 (0 h 30 réelles) : tranche C 0 h 10 + 0 h 30 ajoutées au tarif de la tranche de début ; tranche B 0 h 20 | 40/60 h × 10,00 € × 1,5 + 20/60 h × 10,00 € × 2 = 10,00 € + 6,666… € | 16,67 € |
+| Dimanche 28/06/2026, intervention 21h50–22h20 | C puis B | 1 h 00 (0 h 30 réelles) : fin payée 22h50 ; tranche C 21h50–22h00 = 0,17 h ; tranche B 22h00–22h50 = 0,83 h | 0,17 h × 10,00 € × 1,5 = 2,55 € ; 0,83 h × 10,00 € × 2 = 16,60 € | 19,15 € |
 | Lundi 29/06/2026, manœuvre 09h00–11h00 (taux fixe, code D) | D | 2 h 00 (durée réelle) | 2 h × 10,00 € × 0,75 | 15,00 € |
 
-L'astreinte nette (3 h 15, exemple de référence de 3.4) est calculée avec la durée réelle de l'intervention de 08h00 (0 h 45), et non avec sa durée payée (1 h 00). Le montant de l'intervention du dimanche n'est arrondi qu'une fois, après la somme de ses tranches.
+L'astreinte nette (3,00 h, exemple de référence de 3.4) est calculée avec la plage payée de l'intervention de 08h00 (08h00–09h00), et non avec sa durée réelle (0 h 45) (D-045). Pour l'intervention du dimanche, les 30 minutes ajoutées tombent après 22 h et sont payées au tarif B ; chaque code est arrondi au centième d'heure puis au centime avant la somme (D-044).
 
 ### 3.6 Référentiel unique (espace administrateur)
 
@@ -458,16 +463,17 @@ Cette section donne la liste des écrans. Le détail de chaque écran fait l'obj
 
 ## 9. Critères d'acceptation et tests
 
-- L'exemple du 26/06/2026 (astreinte 08h00–12h00, intervention 08h00–08h45) donne une astreinte nette de 3 h 15.
+- L'exemple du 26/06/2026 (astreinte 08h00–12h00, intervention 08h00–08h45 payée jusqu'à 09h00) donne une astreinte nette de 3,00 h (D-045).
 - Tous les cas limites listés en 3.4 passent en test unitaire.
 - La saisie d'une astreinte qui chevauche une autre astreinte est refusée, dans l'interface comme dans la base (test automatisé).
 - Le tarif de base et les coefficients appliqués sont ceux du référentiel en vigueur à la date de début, pour le grade de l'utilisateur à cette date ; à défaut, « taux manquant » dans chacun des cas de 3.5 (aucun grade, aucun tarif de base, aucun coefficient pour un code nécessaire, nature à taux fixe sans code de tarif).
 - Majorations des interventions (D-040, tests unitaires) : une intervention entre 7 h et 22 h est payée au tarif A un jour ordinaire et au tarif C un dimanche ou un jour férié ; entre 22 h et 7 h, elle est payée au tarif B tous les jours, dimanche et jours fériés compris (pas de cumul).
 - Découpage (D-040, tests unitaires) : une intervention à cheval sur 7 h ou 22 h est découpée en tranches payées chacune à son tarif ; le jour (dimanche, jour férié) est apprécié pour chaque tranche en heure de Paris, y compris lors d'un changement d'heure.
 - Jours fériés (D-040, tests unitaires) : les 11 jours fériés légaux nationaux sont reconnus sur plusieurs années, y compris les jours mobiles (lundi de Pâques, Ascension, lundi de Pentecôte).
-- Première heure et quart d'heure (D-040, tests unitaires) : une intervention de moins d'une heure est payée une heure ; au-delà, tout quart d'heure commencé est payé ; le temps ajouté est payé au tarif de la tranche de début ; les durées affichées et la déduction sur les astreintes restent les durées réelles.
+- Première heure et quart d'heure (D-040, D-044, tests unitaires) : une intervention de moins d'une heure est payée une heure ; au-delà, tout quart d'heure commencé est payé ; la plage [début, fin payée] est découpée en tranches, le temps ajouté étant payé au tarif de la tranche où il tombe ; les durées affichées restent les durées réelles ; la déduction sur les astreintes utilise la plage payée (D-045).
 - Une astreinte est payée durée nette × tarif de base × coefficient ASTREINTE, sans majoration ; une nature à taux fixe, durée réelle × tarif de base × coefficient de son code de tarif.
-- Le montant d'une activité est arrondi une seule fois au centime, demi vers le haut ; l'exemple chiffré de 3.5 donne les montants indiqués.
+- Arrondi (D-040, D-044, D-046) : interventions et astreintes au centième d'heure puis au centime par code de tarif ; natures à taux fixe, montant arrondi une seule fois au centime ; toujours demi vers le haut ; l'exemple chiffré de 3.5 donne les montants indiqués.
+- Conformité à l'état des indemnités du SDIS (D-044, D-045, D-046, tests unitaires) : les cas de référence de la partie B de la consigne d'étape 3.7 sont reproduits au centime.
 - Changer un tarif de base ou un coefficient avec une date d'effet future ne modifie pas les montants des activités antérieures.
 - Un utilisateur non administrateur ne peut modifier ni grade du référentiel, ni nature, ni tarif de base, ni coefficient (test automatisé).
 - Deux utilisateurs ne peuvent jamais lire les données l'un de l'autre (test automatisé sur les règles de sécurité).
@@ -583,3 +589,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.21 | 17/11/2026 | Intégration de la décision D-034 : le nombre d'interventions compte aussi les interventions en anomalie, signalées visuellement ; durées et montants restent exclus des totaux. Sections 3.5 et 3.8 mises à jour. |
 | 1.22 | 17/11/2026 | Intégration de la décision D-035 : les totaux de durées d'astreinte comptent les astreintes en « taux manquant » (accueil, écran Astreintes, liste des activités) ; le chevauchement reste exclu. Sections 3.5 et 3.8 mises à jour. |
 | 1.23 | 01/12/2026 | Intégration des décisions D-040 (règles de calcul du règlement intérieur), D-041 (tarifs de base et coefficients) et D-042 (suppression des gardes). Sections 3.3, 3.5, 3.6, 3.7, 7, 9 et 11 mises à jour. |
+| 1.24 | 06/12/2026 | Intégration des décisions D-044 (fin payée, découpage sur la plage payée, arrondi des interventions au centième d'heure puis au centime par code), D-045 (déduction des interventions par leur plage payée ; exemple de référence ramené à 3,00 h) et D-046 (durées d'astreinte en centièmes d'heure). Sections 3.4, 3.5 et 9 mises à jour. |
