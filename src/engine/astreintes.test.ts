@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { plageParis } from './aides-test'
-import { calculerDureesAstreinte, detecterChevauchements } from './astreintes'
+import { calculerDureesAstreinte, centiemesAstreinte, detecterChevauchements } from './astreintes'
 
 describe('calculerDureesAstreinte (cahier des charges 3.4)', () => {
-  it('exemple de référence du 26/06/2026 : astreinte 08:00–12:00, intervention 08:00–08:45 → nette 3 h 15', () => {
+  // Les plages reçues forment B : c'est index.ts qui y met la plage payée
+  // d'une intervention (D-045). Ici, les plages sont données telles quelles.
+  it('exemple de référence du 26/06/2026 : astreinte 08:00–12:00, plage payée 08:00–09:00 → nette 3 h 00', () => {
+    const astreinte = plageParis('2026-06-26 08:00', '2026-06-26 12:00')
+    const autres = [plageParis('2026-06-26 08:00', '2026-06-26 09:00')]
+
+    expect(calculerDureesAstreinte(astreinte, autres)).toEqual({
+      dureeDeclareeMin: 240,
+      dureeDeduiteMin: 60,
+      dureeNetteMin: 180,
+    })
+  })
+
+  it('activité à plage réelle (taux fixe) 08:00–08:45 → nette 3 h 15', () => {
     const astreinte = plageParis('2026-06-26 08:00', '2026-06-26 12:00')
     const autres = [plageParis('2026-06-26 08:00', '2026-06-26 08:45')]
 
@@ -122,6 +135,44 @@ describe('calculerDureesAstreinte (cahier des charges 3.4)', () => {
       dureeDeduiteMin: 90,
       dureeNetteMin: 690,
     })
+  })
+})
+
+describe('centiemesAstreinte (D-046)', () => {
+  it('déclarée, déduite et nette en centièmes d’heure arrondis au plus proche', () => {
+    const astreinte = plageParis('2026-06-26 08:00', '2026-06-26 12:00')
+    const autres = [plageParis('2026-06-26 08:00', '2026-06-26 09:00')]
+
+    expect(centiemesAstreinte(astreinte, autres)).toEqual({ declaree: 400, deduite: 100, nette: 300 })
+  })
+
+  it('chaque morceau déduit est arrondi séparément : 13 min → 0,22 h et 17 min → 0,28 h', () => {
+    const astreinte = plageParis('2026-06-26 08:00', '2026-06-26 12:00')
+    const autres = [
+      plageParis('2026-06-26 07:47', '2026-06-26 08:13'),
+      plageParis('2026-06-26 10:00', '2026-06-26 10:17'),
+    ]
+
+    // 13 min = 0,2166… → 22 ; 17 min = 0,2833… → 28 ; somme 50 (30 min exactes = 50 aussi).
+    expect(centiemesAstreinte(astreinte, autres)).toEqual({ declaree: 400, deduite: 50, nette: 350 })
+  })
+
+  it('des morceaux contigus sont fusionnés avant l’arrondi (pas de double arrondi)', () => {
+    const astreinte = plageParis('2026-06-26 08:00', '2026-06-26 12:00')
+    const autres = [
+      plageParis('2026-06-26 09:00', '2026-06-26 09:20'),
+      plageParis('2026-06-26 09:20', '2026-06-26 09:40'),
+    ]
+
+    // Un seul morceau de 40 min → 67 (et non 33 + 33 = 66).
+    expect(centiemesAstreinte(astreinte, autres)).toEqual({ declaree: 400, deduite: 67, nette: 333 })
+  })
+
+  it('la durée nette n’est jamais négative', () => {
+    const astreinte = plageParis('2026-06-26 08:00', '2026-06-26 08:01')
+    const autres = [plageParis('2026-06-26 07:00', '2026-06-26 09:00')]
+
+    expect(centiemesAstreinte(astreinte, autres)).toEqual({ declaree: 2, deduite: 2, nette: 0 })
   })
 })
 

@@ -53,12 +53,13 @@ describe('calculerActivitesDetaillees', () => {
 
   it('expose les plages déclarée, déduites et nettes d’une astreinte', () => {
     const [astreinte, intervention] = detailler(activites)
+    // L'intervention 09 h 00 → 09 h 45 est déduite avec sa plage payée, jusqu'à 10 h 00 (D-045).
     expect(astreinte.plages).toEqual({
       declaree: { debut: paris('2026-06-26 08:00').getTime(), fin: paris('2026-06-26 12:00').getTime() },
-      deduites: [{ debut: paris('2026-06-26 09:00').getTime(), fin: paris('2026-06-26 09:45').getTime() }],
+      deduites: [{ debut: paris('2026-06-26 09:00').getTime(), fin: paris('2026-06-26 10:00').getTime() }],
       nettes: [
         { debut: paris('2026-06-26 08:00').getTime(), fin: paris('2026-06-26 09:00').getTime() },
-        { debut: paris('2026-06-26 09:45').getTime(), fin: paris('2026-06-26 12:00').getTime() },
+        { debut: paris('2026-06-26 10:00').getTime(), fin: paris('2026-06-26 12:00').getTime() },
       ],
     })
     // Hors astreinte : rien de déduit, la plage déclarée est nette.

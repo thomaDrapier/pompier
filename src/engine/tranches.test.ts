@@ -5,6 +5,7 @@ import {
   decouperIntervention,
   dureePayeeIntervention,
   minutesIntervention,
+  plagePayeeIntervention,
 } from './tranches'
 
 // Mardi 23/06/2026, samedi 27/06/2026, dimanche 28/06/2026 ; vendredi 01/05/2026 (férié).
@@ -80,18 +81,43 @@ describe('decouperIntervention', () => {
   })
 })
 
+describe('plagePayeeIntervention (D-044)', () => {
+  it('fin payée = début + durée payée', () => {
+    expect(plagePayeeIntervention(plageParis('2026-06-23 08:00', '2026-06-23 08:45'))).toEqual(
+      plageParis('2026-06-23 08:00', '2026-06-23 09:00'),
+    )
+    expect(plagePayeeIntervention(plageParis('2026-06-23 14:05', '2026-06-23 15:22'))).toEqual(
+      plageParis('2026-06-23 14:05', '2026-06-23 15:35'),
+    )
+  })
+
+  it("nuit du passage à l'heure d'hiver (25/10/2026) : 02:30 → 02:40 heure d'été, payée jusqu'à 02:30 heure d'hiver", () => {
+    // 02:30 heure d'été (00:30 UTC) + 60 min réelles = 01:30 UTC = 02:30 heure d'hiver.
+    const debut = Date.UTC(2026, 9, 25, 0, 30)
+    const plage = { debut, fin: debut + 10 * 60_000 }
+    expect(plagePayeeIntervention(plage)).toEqual({ debut, fin: Date.UTC(2026, 9, 25, 1, 30) })
+  })
+})
+
 describe('minutesIntervention', () => {
-  it('21 h 50 → 22 h 20 : 10 min A et 20 min B réelles, 30 min ajoutées au tarif A', () => {
+  it('21 h 50 → 22 h 20 : plage payée 21 h 50 → 22 h 50, le temps ajouté tombe au tarif B (D-044)', () => {
     expect(minutesIntervention(plageParis('2026-06-23 21:50', '2026-06-23 22:20'))).toEqual([
-      { code: 'A', minutesReelles: 10, minutesPayees: 40 },
+      { code: 'A', minutesReelles: 10, minutesPayees: 10 },
+      { code: 'B', minutesReelles: 20, minutesPayees: 50 },
+    ])
+  })
+
+  it('06 h 40 → 07 h 20 : le temps ajouté tombe après 7 h, au tarif A (D-044)', () => {
+    expect(minutesIntervention(plageParis('2026-06-24 06:40', '2026-06-24 07:20'))).toEqual([
+      { code: 'A', minutesReelles: 20, minutesPayees: 40 },
       { code: 'B', minutesReelles: 20, minutesPayees: 20 },
     ])
   })
 
-  it('le temps ajouté va au tarif de la tranche de début, même s’il est de nuit', () => {
-    expect(minutesIntervention(plageParis('2026-06-24 06:40', '2026-06-24 07:20'))).toEqual([
-      { code: 'A', minutesReelles: 20, minutesPayees: 20 },
-      { code: 'B', minutesReelles: 20, minutesPayees: 40 },
+  it('21 h 40 → 21 h 55 : un code présent seulement dans la plage payée a 0 minute réelle', () => {
+    expect(minutesIntervention(plageParis('2026-06-23 21:40', '2026-06-23 21:55'))).toEqual([
+      { code: 'A', minutesReelles: 15, minutesPayees: 20 },
+      { code: 'B', minutesReelles: 0, minutesPayees: 40 },
     ])
   })
 
