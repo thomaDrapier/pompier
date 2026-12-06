@@ -38,7 +38,7 @@ const astreinteMatin = {
   heureFin: '12:00',
 }
 
-test('a) exemple de référence : astreinte nette de 3 h 15 et montants du seed', async ({ page }) => {
+test('a) exemple de référence : astreinte nette de 3 h 00 et montants du seed', async ({ page }) => {
   await saisirActivite(page, astreinteMatin)
   await expect(page.getByText('Activité enregistrée')).toBeVisible()
   await saisirActivite(page, {
@@ -53,9 +53,10 @@ test('a) exemple de référence : astreinte nette de 3 h 15 et montants du seed'
 
   const astreinte = lignesActivites(page).filter({ hasText: 'Astreinte' })
   await expect(astreinte).toContainText('ven. 26/06/2026 08:00 – 12:00')
-  await expect(astreinte).toContainText('déclarée 4 h 00 · déduite 0 h 45 · nette 3 h 15')
-  // 3 h 15 × 10,00 € × 0,09 = 2,925 € → 2,93 €.
-  await expect(astreinte).toContainText('2,93 €')
+  // L'intervention est déduite avec sa plage payée 08:00 → 09:00 (D-045).
+  await expect(astreinte).toContainText('déclarée 4 h 00 · déduite 1 h 00 · nette 3 h 00')
+  // 3,00 h × 10,00 € × 0,09 = 2,70 € (D-046).
+  await expect(astreinte).toContainText('2,70 €')
 
   const intervention = lignesActivites(page).filter({ hasText: 'Intervention VSAV' })
   // Durée réelle affichée ; la première heure est due : 1 h au tarif A.
@@ -63,8 +64,8 @@ test('a) exemple de référence : astreinte nette de 3 h 15 et montants du seed'
   await expect(intervention).toContainText('10,00 €')
 
   const totaux = page.getByRole('region', { name: 'Totaux du mois' })
-  await expect(totaux).toContainText('12,93 €')
-  await expect(totaux).toContainText('3 h 15')
+  await expect(totaux).toContainText('12,70 €')
+  await expect(totaux).toContainText('3 h 00')
 })
 
 test('b) une astreinte qui en chevauche une autre est refusée, rien n’est enregistré', async ({

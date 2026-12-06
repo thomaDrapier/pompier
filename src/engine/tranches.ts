@@ -1,5 +1,5 @@
 // Découpage d'une intervention en tranches et durée payée (cahier des
-// charges 3.5, D-040 ; règlement intérieur p. 40, art. 23 et 24).
+// charges 3.5, D-040, D-044 ; règlement intérieur p. 40, art. 23 et 24).
 //
 // Règles :
 // - tarif A de 7 h à 22 h ; tarif B de 22 h à 7 h, tous les jours ; tarif C de
@@ -9,8 +9,11 @@
 //   tranche à son tarif ; le jour (dimanche, férié) s'apprécie pour chaque
 //   tranche, en heure de Paris ;
 // - durée payée = max(60 min, durée réelle arrondie au quart d'heure
-//   supérieur) ; le temps ajouté est payé au tarif de la tranche où
-//   l'intervention commence.
+//   supérieur) ;
+// - fin payée = début + durée payée (D-044) : c'est la plage payée
+//   [début, fin payée] qui est découpée en tranches. Le temps ajouté est donc
+//   payé au tarif de la tranche où il tombe (et non plus au tarif de la
+//   tranche de début, D-040).
 //
 // Les plages 7 h / 22 h sont écrites ici, dans le moteur : les modifier
 // demande une nouvelle décision (D-040).
@@ -122,34 +125,55 @@ export function dureePayeeIntervention(dureeReelleMin: number): number {
   return Math.max(DUREE_MINIMALE_PAYEE_MIN, arrondie)
 }
 
+/**
+ * Plage payée d'une intervention (D-044) : [début, fin payée], avec
+ * fin payée = début + durée payée. Le calcul porte sur les instants : une
+ * nuit de changement d'heure est mesurée en durée réelle. La plage payée
+ * contient toujours la plage réelle. Elle ne dépend pas des tarifs : une
+ * intervention en « taux manquant » a la même plage payée (D-045).
+ */
+export function plagePayeeIntervention(plage: Plage): Plage {
+  const dureeReelle = (plage.fin - plage.debut) / MS_PAR_MINUTE
+  return { debut: plage.debut, fin: plage.debut + dureePayeeIntervention(dureeReelle) * MS_PAR_MINUTE }
+}
+
 /** Minutes réelles et payées d'un code de tarif d'intervention. */
 export interface MinutesIntervention {
   code: CodeTarifIntervention
+  /** Minutes de la plage réelle tombant dans ce code (affichage). */
   minutesReelles: number
+  /** Minutes de la plage payée tombant dans ce code (D-044). */
   minutesPayees: number
+}
+
+/** Minutes de chaque code de tarif dans une plage découpée en tranches. */
+function minutesParCode(plage: Plage): Map<CodeTarifIntervention, number> {
+  const parCode = new Map<CodeTarifIntervention, number>()
+  for (const tranche of decouperIntervention(plage)) {
+    const minutes = (tranche.fin - tranche.debut) / MS_PAR_MINUTE
+    parCode.set(tranche.code, (parCode.get(tranche.code) ?? 0) + minutes)
+  }
+  return parCode
 }
 
 /**
  * Minutes réelles et payées d'une intervention, par code de tarif (ordre A,
- * B, C ; seuls les codes présents). Le temps ajouté (durée payée − durée
- * réelle) est payé au tarif de la tranche où l'intervention commence.
+ * B, C ; seuls les codes présents dans la plage payée).
+ *
+ * D-044 : les minutes payées sont celles de la plage payée [début, fin
+ * payée], découpée aux limites 7 h et 22 h ; le temps ajouté est donc payé
+ * au tarif de la tranche où il tombe. Un code peut n'avoir que des minutes
+ * payées (temps ajouté après 22 h, par exemple) : ses minutes réelles valent
+ * alors 0.
  */
 export function minutesIntervention(plage: Plage): MinutesIntervention[] {
-  const tranches = decouperIntervention(plage)
-  const parCode = new Map<CodeTarifIntervention, MinutesIntervention>()
-  for (const tranche of tranches) {
-    const minutes = (tranche.fin - tranche.debut) / MS_PAR_MINUTE
-    const detail = parCode.get(tranche.code) ?? { code: tranche.code, minutesReelles: 0, minutesPayees: 0 }
-    detail.minutesReelles += minutes
-    detail.minutesPayees += minutes
-    parCode.set(tranche.code, detail)
-  }
-
-  const dureeReelle = (plage.fin - plage.debut) / MS_PAR_MINUTE
-  const ajout = dureePayeeIntervention(dureeReelle) - dureeReelle
-  const premiere = parCode.get(tranches[0].code)
-  if (premiere !== undefined) premiere.minutesPayees += ajout
-
+  const reelles = minutesParCode(plage)
+  const payees = minutesParCode(plagePayeeIntervention(plage))
   const ordre: CodeTarifIntervention[] = ['A', 'B', 'C']
-  return ordre.flatMap((code) => parCode.get(code) ?? [])
+  return ordre.flatMap((code) => {
+    const minutesPayees = payees.get(code)
+    return minutesPayees === undefined
+      ? []
+      : [{ code, minutesReelles: reelles.get(code) ?? 0, minutesPayees }]
+  })
 }

@@ -82,20 +82,39 @@ export interface Tarifs {
 }
 
 /**
- * Détail d'une activité pour un code de tarif (D-040) : minutes réelles,
- * minutes payées (réelles + temps ajouté par la première heure due ou le
- * quart d'heure commencé, pour une intervention) et montant.
+ * Détail d'une activité pour un code de tarif (D-040, D-044) : minutes
+ * réelles, minutes payées et montant. Pour une intervention, les minutes
+ * payées sont celles de la plage payée [début, fin payée] qui tombent dans
+ * ce code ; pour une astreinte, la durée nette ; sinon, la durée réelle.
  */
 export interface DetailTarif {
   code: CodeTarif
   minutesReelles: number
   minutesPayees: number
   /**
-   * Part du montant de l'activité, en centimes ; null pour une activité en
-   * anomalie (D-011). La somme des parts est égale au montant de l'activité
-   * (répartition au plus fort reste, D-043).
+   * Durée payée en centièmes d'heure arrondis au plus proche, base du
+   * montant (D-044, D-046) : minutes payées du code pour une intervention,
+   * durée nette (centiemesAstreinte.nette) pour une astreinte ; null pour
+   * une nature à taux fixe (minutes exactes, arrondi unique).
+   */
+  centiemes: number | null
+  /**
+   * Montant de ce code, en centimes ; null pour une activité en anomalie
+   * (D-011). La somme des montants des codes est égale au montant de
+   * l'activité.
    */
   montantCentimes: number | null
+}
+
+/**
+ * Durées d'une astreinte en centièmes d'heure (D-046) : déclarée, déduite
+ * (somme des morceaux continus déduits, chacun arrondi) et nette
+ * (max(0, déclarée − déduite)), base du montant de l'astreinte.
+ */
+export interface CentiemesAstreinte {
+  declaree: number
+  deduite: number
+  nette: number
 }
 
 /**
@@ -112,10 +131,23 @@ export interface ResultatActivite {
   modeCalcul: ModeCalcul
   /** Durée réelle entre le début et la fin, en minutes. */
   dureeDeclareeMin: number
-  /** Durée déduite de l'astreinte (3.4), sur les durées réelles. Toujours 0 hors astreinte. */
+  /**
+   * Durée déduite de l'astreinte (3.4), en minutes exactes, la plage d'une
+   * intervention étant sa plage payée (D-045). Toujours 0 hors astreinte.
+   */
   dureeDeduiteMin: number
-  /** Durée réelle nette : déclarée − déduite. */
+  /** Durée nette en minutes exactes : déclarée − déduite. */
   dureeNetteMin: number
+  /**
+   * Durées d'une astreinte en centièmes d'heure (D-046), base de son
+   * montant ; null hors astreinte.
+   */
+  centiemesAstreinte: CentiemesAstreinte | null
+  /**
+   * Fin payée d'une intervention (D-044) : début + durée payée, en
+   * millisecondes UTC ; null hors intervention.
+   */
+  finPayee: number | null
   /**
    * Durée payée (D-040) : pour une intervention, max(60 min, durée réelle
    * arrondie au quart d'heure supérieur) ; pour une astreinte, la durée

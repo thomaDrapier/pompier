@@ -21,7 +21,7 @@ function calculer(activites: ActiviteEntree[]) {
 }
 
 describe('calculerActivites', () => {
-  it('exemple de référence du 26/06/2026 : 6,50 € + 12,00 € (première heure due) = 18,50 €', () => {
+  it('exemple de référence du 26/06/2026 : 6,00 € (nette 3,00 h, D-045) + 12,00 € (première heure due) = 18,00 €', () => {
     const resultats = calculer([
       activite('a1', 'astreinte', '2026-06-26 08:00', '2026-06-26 12:00'),
       activite('i1', 'intervention', '2026-06-26 08:00', '2026-06-26 08:45'),
@@ -32,14 +32,19 @@ describe('calculerActivites', () => {
         id: 'a1',
         natureId: 'astreinte',
         estAstreinte: true,
+        // L'intervention est déduite avec sa plage payée 08 h 00 → 09 h 00 (D-045).
         dureeDeclareeMin: 240,
-        dureeDeduiteMin: 45,
-        dureeNetteMin: 195,
+        dureeDeduiteMin: 60,
+        dureeNetteMin: 180,
+        centiemesAstreinte: { declaree: 400, deduite: 100, nette: 300 },
+        finPayee: null,
         modeCalcul: 'astreinte',
-        dureePayeeMin: 195,
+        dureePayeeMin: 180,
         tarifBaseCentimesParHeure: 2000,
-        detailTarifs: [{ code: 'ASTREINTE', minutesReelles: 195, minutesPayees: 195, montantCentimes: 650 }],
-        montantCentimes: 650,
+        detailTarifs: [
+          { code: 'ASTREINTE', minutesReelles: 180, minutesPayees: 180, centiemes: 300, montantCentimes: 600 },
+        ],
+        montantCentimes: 600,
         statut: 'ok',
       },
       {
@@ -49,25 +54,27 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 45,
         dureeDeduiteMin: 0,
         dureeNetteMin: 45,
+        centiemesAstreinte: null,
+        // Durée réelle 45 min, première heure due : fin payée 09 h 00, 60 min au tarif A.
+        finPayee: paris('2026-06-26 09:00').getTime(),
         modeCalcul: 'intervention',
-        // Durée réelle 45 min, première heure due : 60 min payées au tarif A.
         dureePayeeMin: 60,
         tarifBaseCentimesParHeure: 2000,
-        detailTarifs: [{ code: 'A', minutesReelles: 45, minutesPayees: 60, montantCentimes: 1200 }],
+        detailTarifs: [{ code: 'A', minutesReelles: 45, minutesPayees: 60, centiemes: 100, montantCentimes: 1200 }],
         montantCentimes: 1200,
         statut: 'ok',
       },
     ])
     expect(totaliser(resultats, natures)).toEqual({
-      montantCentimes: 1850,
-      astreintes: { dureeDeclareeMin: 240, dureeDeduiteMin: 45, dureeNetteMin: 195 },
+      montantCentimes: 1800,
+      astreintes: { dureeDeclareeMin: 240, dureeDeduiteMin: 60, dureeNetteMin: 180 },
       parNature: [
-        { natureId: 'astreinte', nombre: 1, dureeRetenueMin: 195, montantCentimes: 650 },
+        { natureId: 'astreinte', nombre: 1, dureeRetenueMin: 180, montantCentimes: 600 },
         { natureId: 'intervention', nombre: 1, dureeRetenueMin: 45, montantCentimes: 1200 },
       ],
       parCodeTarif: [
         { code: 'A', minutesReelles: 45, minutesPayees: 60, montantCentimes: 1200 },
-        { code: 'ASTREINTE', minutesReelles: 195, minutesPayees: 195, montantCentimes: 650 },
+        { code: 'ASTREINTE', minutesReelles: 180, minutesPayees: 180, montantCentimes: 600 },
       ],
       nbOk: 2,
       interventions: { nombre: 1, enAnomalie: 0 },
@@ -162,13 +169,18 @@ describe('calculerActivites', () => {
         id: 'a1',
         natureId: 'astreinte',
         estAstreinte: true,
+        // Intervention 09 h 00 → 09 h 30, déduite avec sa plage payée jusqu'à 10 h 00 (D-045).
         dureeDeclareeMin: 240,
-        dureeDeduiteMin: 30,
-        dureeNetteMin: 210,
+        dureeDeduiteMin: 60,
+        dureeNetteMin: 180,
+        centiemesAstreinte: { declaree: 400, deduite: 100, nette: 300 },
+        finPayee: null,
         modeCalcul: 'astreinte',
-        dureePayeeMin: 210,
+        dureePayeeMin: 180,
         tarifBaseCentimesParHeure: 2000,
-        detailTarifs: [{ code: 'ASTREINTE', minutesReelles: 210, minutesPayees: 210, montantCentimes: null }],
+        detailTarifs: [
+          { code: 'ASTREINTE', minutesReelles: 180, minutesPayees: 180, centiemes: 300, montantCentimes: null },
+        ],
         montantCentimes: null,
         statut: 'chevauchement_astreintes',
       })
@@ -272,6 +284,8 @@ describe('calculerActivites', () => {
         dureeDeclareeMin: 120,
         dureeDeduiteMin: 0,
         dureeNetteMin: 120,
+        centiemesAstreinte: null,
+        finPayee: null,
         modeCalcul: 'taux_fixe',
         dureePayeeMin: 120,
         tarifBaseCentimesParHeure: 2000,
@@ -296,15 +310,22 @@ describe('calculerActivites', () => {
         activite('i1', 'intervention', '2024-06-26 08:00', '2024-06-26 08:45'),
       ])
 
+      // L'intervention en « taux manquant » est déduite avec sa plage payée,
+      // qui ne dépend pas du taux (D-045) : 08 h 00 → 09 h 00.
       expect(resultats[0]).toMatchObject({
         dureeDeclareeMin: 240,
-        dureeDeduiteMin: 45,
-        dureeNetteMin: 195,
+        dureeDeduiteMin: 60,
+        dureeNetteMin: 180,
+        centiemesAstreinte: { declaree: 400, deduite: 100, nette: 300 },
         tarifBaseCentimesParHeure: null,
         montantCentimes: null,
         statut: 'taux_manquant',
       })
-      expect(resultats[1]).toMatchObject({ dureeNetteMin: 45, statut: 'taux_manquant' })
+      expect(resultats[1]).toMatchObject({
+        dureeNetteMin: 45,
+        finPayee: paris('2024-06-26 09:00').getTime(),
+        statut: 'taux_manquant',
+      })
       expect(totaliser(resultats, natures)).toMatchObject({
         montantCentimes: 0,
         nbOk: 0,
@@ -368,10 +389,11 @@ describe('calculerActivites', () => {
         taux,
       )
 
+      // Intervention tronquée à 06:00 → 06:45 UTC, plage payée jusqu'à 07:00 UTC (D-045).
       expect(resultats[0]).toMatchObject({
         dureeDeclareeMin: 240,
-        dureeDeduiteMin: 45,
-        dureeNetteMin: 195,
+        dureeDeduiteMin: 60,
+        dureeNetteMin: 180,
       })
       expect(resultats[1]).toMatchObject({ dureeDeclareeMin: 45 })
     })
@@ -436,18 +458,19 @@ describe('totaliser', () => {
     ])
 
     expect(totaliser(resultats, natures)).toEqual({
-      // 650 + 1200 (45 min, 1 h due) + 2100 (630 min à 2,00 €/h)
-      // + 3600 (1 h 30 de nuit, tarif B à 24,00 €/h) + 1200 (7 min, 1 h due)
-      montantCentimes: 8750,
-      astreintes: { dureeDeclareeMin: 960, dureeDeduiteMin: 135, dureeNetteMin: 825 },
+      // 600 (3 h nettes, plage payée de i1 déduite, D-045) + 1200 (45 min, 1 h due)
+      // + 2100 (630 min à 2,00 €/h) + 3600 (1 h 30 de nuit, tarif B à 24,00 €/h)
+      // + 1200 (7 min, 1 h due)
+      montantCentimes: 8700,
+      astreintes: { dureeDeclareeMin: 960, dureeDeduiteMin: 150, dureeNetteMin: 810 },
       parNature: [
-        { natureId: 'astreinte', nombre: 2, dureeRetenueMin: 825, montantCentimes: 2750 },
+        { natureId: 'astreinte', nombre: 2, dureeRetenueMin: 810, montantCentimes: 2700 },
         { natureId: 'intervention', nombre: 3, dureeRetenueMin: 142, montantCentimes: 6000 },
       ],
       parCodeTarif: [
         { code: 'A', minutesReelles: 52, minutesPayees: 120, montantCentimes: 2400 },
         { code: 'B', minutesReelles: 90, minutesPayees: 90, montantCentimes: 3600 },
-        { code: 'ASTREINTE', minutesReelles: 825, minutesPayees: 825, montantCentimes: 2750 },
+        { code: 'ASTREINTE', minutesReelles: 810, minutesPayees: 810, montantCentimes: 2700 },
       ],
       nbOk: 5,
       interventions: { nombre: 3, enAnomalie: 0 },

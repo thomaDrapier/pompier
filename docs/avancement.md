@@ -3,10 +3,12 @@
 > Point de reprise de toute nouvelle conversation (projet Claude ou Claude Code) : lire « État actuel », puis la fin du journal. « État actuel » est réécrit à chaque mise à jour ; le journal ne fait que s'allonger
 
 ## État actuel (mis à jour le 06/12/2026)
-- **En cours** : J3 · étape 3.7 — calcul aligné sur l'état des indemnités du SDIS (D-044 à D-046) : documentation faite, moteur à mettre en conformité (branche feat/j3-7-calcul-sdis, plan à valider par le porteur).
-- **Dernière étape terminée** : D-044 à D-046 (fin payée et arrondi des interventions par code, déduction par la plage payée, durées d'astreinte en centièmes d'heure) ; cahier des charges v1.24.
-- **Prochaine action** : étape 3.7 (moteur et tests), puis spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
+- **En cours** : aucune étape (étape 3.7 en attente de validation et de fusion).
+- **Dernière étape terminée** : J3 · étape 3.7 — moteur de calcul aligné sur l'état des indemnités du SDIS (D-044 à D-046), tous les tests au vert.
+- **Prochaine action** : le porteur fusionne docs/d044-d046-calcul-sdis puis feat/j3-7-calcul-sdis ; projet Claude : trancher l'écart 6,11 € / 6,12 € et valider D-047 (proposée par Claude Code) ; puis spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
 - **En attente** :
+  - Étape 3.7, cas « vendredi 02/10 18:30 → samedi 03/10 06:30 » : la consigne attend 6,11 €, la règle de D-046 donne 6,12 € (7,75 h × 8,77 € × 0,09 = 6,117 €) ; le test suit la règle, écart à trancher dans le projet Claude.
+  - D-047 (choix techniques de l'étape 3.7) proposée au porteur, à consigner dans une branche docs/… après accord.
   - Choix techniques à impact métier de l'étape 3.6, au statut « à valider » dans D-043 (répartition du montant entre les codes de tarif, effacement du code de tarif quand une nature devient astreinte ou intervention).
   - `CLAUDE.md` à mettre à jour : il cite encore `reference_rates` et la règle « taux (grade, nature) » ; à transmettre par le projet Claude.
   - « Est une intervention » reste modifiable à tout moment alors qu'il change désormais le mode de calcul (et donc les montants passés) : verrou à décider (comme D-022 ?), de même pour le code de tarif.
@@ -18,9 +20,15 @@
   - Désactiver l'inscription publique en production (J4) : `enable_signup` est gardé actif en local, car les tests créent leurs comptes par signUp.
   - Intégration continue GitHub Actions à envisager (lint, build, tests).
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
-- **Branches ouvertes** : docs/d044-d046-calcul-sdis (à fusionner par le porteur).
+- **Branches ouvertes** : docs/d044-d046-calcul-sdis (à fusionner par le porteur), feat/j3-7-calcul-sdis (créée depuis la précédente, à fusionner après elle).
 
 ## Journal
+
+### 06/12/2026 — J3 · étape 3.7 terminée : calcul aligné sur l'état des indemnités du SDIS
+- **Fait** : `src/engine/tranches.ts` : `plagePayeeIntervention` (fin payée = début + durée payée, sur les instants) ; `minutesIntervention` découpe la plage payée aux limites 7 h / 22 h (minutes payées par code), les minutes réelles restent celles de la plage réelle ; le temps ajouté n'est plus affecté au code de début. `src/engine/remuneration.ts` : `centiemesDHeure` (⌊(min × 100 + 30) / 60⌋, aucun cas d'égalité possible) et `montantDesCentiemes` (⌊(c × centimes/h × dix-millièmes + 500 000) / 1 000 000⌋, en BigInt) ; `calculerMontant` (arrondi unique) ne sert plus qu'au taux fixe. `src/engine/astreintes.ts` : `centiemesAstreinte` (déclarée, chaque morceau continu déduit arrondi, nette ≥ 0). `src/engine/index.ts` : B contient la plage payée des interventions (même en « taux manquant ») ; montant d'une intervention = somme des codes arrondis ; montant d'une astreinte sur la nette en centièmes. `src/engine/types.ts` : `ResultatActivite.finPayee` et `centiemesAstreinte`, `DetailTarif.centiemes`. Tests : cas de référence SDIS (8 interventions, 8 cas d'astreinte), cas limites de 3.4 et tests des nouvelles fonctions dans `reglement.test.ts`, `astreintes.test.ts`, `remuneration.test.ts`, `tranches.test.ts` ; exemple de référence ramené à 3 h 00 (`index.test.ts`, `regroupement.test.ts`, parcours e2e a d'`activites.spec.ts` : déduite 1 h 00, 2,70 €, total 12,70 €). `npm run test` (431), `npm run test:rls` (93), `npm run test:e2e` (102), `npm run lint` (2 avertissements préexistants de shadcn/ui) et `npm run build` sans erreur. README inchangé (la règle n'y figure pas).
+- **Écarts visibles** : les écrans affichent toujours les durées en minutes exactes ; le montant d'une astreinte est calculé sur la nette en centièmes (ex. 827 min affichées « 13 h 47 », payées 13,78 h = 826,8 min). Une intervention de 45 min sur une astreinte affiche « déduite 1 h 00 ». Aucun écran n'affiche encore le détail par code.
+- **Branche** : feat/j3-7-calcul-sdis
+- **Décisions liées** : D-011, D-012, D-033, D-040, D-043, D-044, D-045, D-046 ; D-047 proposée (non consignée)
 
 ### 06/12/2026 — Décisions : calcul aligné sur l'état des indemnités du SDIS
 - **Fait** : D-044 (fin payée = début + durée payée, découpage de la plage payée aux limites 7 h / 22 h, temps ajouté au tarif de la tranche où il tombe, arrondi des interventions au centième d'heure puis au centime par code, pas de règle de réengagement), D-045 (déduction des interventions sur l'astreinte par leur plage payée ; exemple de référence ramené à 3,00 h) et D-046 (durées déclarée, déduite et nette d'astreinte en centièmes d'heure, montant sur la durée nette arrondie) consignées ; statuts de D-040 et D-043 complétés (« modifiée par D-044, D-045 et D-046 ») ; cahier des charges v1.24 (sections 3.4, 3.5, 9 et 13). `CLAUDE.md` inchangé (aucune règle sur l'arrondi, le temps ajouté ou la déduction par la durée réelle). Documentation uniquement, aucun code modifié.

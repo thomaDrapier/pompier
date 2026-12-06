@@ -1,8 +1,15 @@
-// Calcul du montant d'une activité (cahier des charges 3.5, D-040, D-043).
+// Calcul des montants (cahier des charges 3.5, D-040, D-043, D-044, D-046).
 //
-// Montant d'une activité = somme exacte, sur ses codes de tarif, de
-// minutes payées × tarif de base × coefficient, arrondie UNE SEULE FOIS au
-// centime le plus proche, le demi-centime étant arrondi vers le haut.
+// Deux façons d'arrondir, selon le mode de calcul :
+// - interventions et astreintes (D-044, D-046) : la durée est d'abord
+//   convertie en centièmes d'heure arrondis au plus proche
+//   (centiemesDHeure), puis le montant de chaque code (centièmes × tarif de
+//   base × coefficient) est arrondi au centime le plus proche, demi vers le
+//   haut (montantDesCentiemes). Le montant d'une intervention est la somme
+//   des montants de ses codes ;
+// - natures à taux fixe : somme exacte, sur ses codes de tarif, de minutes
+//   payées × tarif de base × coefficient, arrondie UNE SEULE FOIS au centime
+//   le plus proche, demi vers le haut (calculerMontant, D-040, D-043).
 //
 // Unités et arithmétique (D-043) :
 // - minutes entières, tarif de base en centimes entiers par heure,
@@ -18,6 +25,44 @@ import type { CodeTarif } from './types'
 /** Dénominateur commun : 60 minutes par heure × 10 000 dix-millièmes. */
 const DENOMINATEUR = 600_000n
 const DEMI_DENOMINATEUR = 300_000n
+
+/** Dénominateur des montants en centièmes d'heure : 100 centièmes × 10 000 dix-millièmes. */
+const DENOMINATEUR_CENTIEMES = 1_000_000n
+const DEMI_DENOMINATEUR_CENTIEMES = 500_000n
+
+/**
+ * Durée en centièmes d'heure arrondis au plus proche (D-044, D-046) :
+ * ⌊(minutes × 100 + 30) / 60⌋. Exemples : 9 min → 15 (0,15 h) ;
+ * 13 min → 22 ; 17 min → 28 ; 56 min → 93.
+ *
+ * Le cas « pile au milieu » n'existe pas : minutes × 100 est un multiple de
+ * 20, et son reste dans la division par 60 vaut 0, 20 ou 40, jamais 30.
+ */
+export function centiemesDHeure(minutes: number): number {
+  verifierEntierPositif(minutes, 'Durée')
+  return Math.floor((minutes * 100 + 30) / 60)
+}
+
+/**
+ * Montant d'une durée en centièmes d'heure, en centimes (D-044, D-046) :
+ * centièmes × tarif de base × coefficient, arrondi au centime le plus
+ * proche, demi vers le haut : ⌊(c × centimesParHeure × dixMilliemes +
+ * 500 000) / 1 000 000⌋. Le produit est calculé en BigInt (il peut dépasser
+ * 2^53 pour des valeurs extrêmes).
+ *
+ * Exemple : 0,85 h × 8,77 € × 2 = 14,909 € → 14,91 € (85 × 877 × 20 000).
+ */
+export function montantDesCentiemes(
+  centiemes: number,
+  centimesParHeure: number,
+  dixMilliemes: number,
+): number {
+  verifierEntierPositif(centiemes, 'Durée')
+  verifierEntierPositif(centimesParHeure, 'Tarif de base')
+  verifierEntierPositif(dixMilliemes, 'Coefficient')
+  const numerateur = BigInt(centiemes) * BigInt(centimesParHeure) * BigInt(dixMilliemes)
+  return Number((numerateur + DEMI_DENOMINATEUR_CENTIEMES) / DENOMINATEUR_CENTIEMES)
+}
 
 /** Un terme du montant : minutes payées d'un code, au coefficient de ce code. */
 export interface TermeMontant {
@@ -43,7 +88,10 @@ function verifierEntierPositif(valeur: number, libelle: string): void {
 
 /**
  * Calcule le montant d'une activité à partir de ses termes (un par code de
- * tarif) et du tarif de base de l'utilisateur.
+ * tarif) et du tarif de base de l'utilisateur, avec un arrondi unique.
+ * Utilisé pour les natures à taux fixe (un seul code) ; les interventions et
+ * les astreintes utilisent centiemesDHeure et montantDesCentiemes (D-044,
+ * D-046).
  *
  * Répartition entre les codes (D-043, à valider) : chaque part reçoit
  * d'abord son montant exact tronqué au centime ; les centimes qui manquent
