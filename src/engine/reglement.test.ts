@@ -405,8 +405,9 @@ describe('état des indemnités du SDIS : astreintes (D-045, D-046)', () => {
       ],
       tarifsSdis,
     )
-    // 7,75 h × 8,77 € × 0,09 = 6,117… € → 6,12 € par la règle de D-046
-    // (la consigne de l'étape 3.7 indiquait 6,11 € : écart signalé au porteur).
+    // 7,75 h × 8,77 € × 0,09 = 6,117… € → 6,12 € (règle de D-046). La
+    // consigne de l'étape 3.7 indiquait 6,11 € ; le porteur a retenu 6,12 €
+    // le 06/12/2026, conformément à D-046.
     expect(astreinteSdis(astreinte)).toEqual({
       centiemes: { declaree: 1200, deduite: 425, nette: 775 },
       montant: 612,
