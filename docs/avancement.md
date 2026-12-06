@@ -2,10 +2,10 @@
 
 > Point de reprise de toute nouvelle conversation (projet Claude ou Claude Code) : lire « État actuel », puis la fin du journal. « État actuel » est réécrit à chaque mise à jour ; le journal ne fait que s'allonger
 
-## État actuel (mis à jour le 01/12/2026)
-- **En cours** : J3 · étape 3.5 (corrections avant le J4).
-- **Dernière étape terminée** : J3 · étape 3.6 — référentiel (tarifs de base, coefficients, code de tarif) et moteur de calcul selon le règlement intérieur (D-040 à D-042).
-- **Prochaine action** : spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
+## État actuel (mis à jour le 06/12/2026)
+- **En cours** : J3 · étape 3.7 — calcul aligné sur l'état des indemnités du SDIS (D-044 à D-046) : documentation faite, moteur à mettre en conformité (branche feat/j3-7-calcul-sdis, plan à valider par le porteur).
+- **Dernière étape terminée** : D-044 à D-046 (fin payée et arrondi des interventions par code, déduction par la plage payée, durées d'astreinte en centièmes d'heure) ; cahier des charges v1.24.
+- **Prochaine action** : étape 3.7 (moteur et tests), puis spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
 - **En attente** :
   - Choix techniques à impact métier de l'étape 3.6, au statut « à valider » dans D-043 (répartition du montant entre les codes de tarif, effacement du code de tarif quand une nature devient astreinte ou intervention).
   - `CLAUDE.md` à mettre à jour : il cite encore `reference_rates` et la règle « taux (grade, nature) » ; à transmettre par le projet Claude.
@@ -18,9 +18,14 @@
   - Désactiver l'inscription publique en production (J4) : `enable_signup` est gardé actif en local, car les tests créent leurs comptes par signUp.
   - Intégration continue GitHub Actions à envisager (lint, build, tests).
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
-- **Branches ouvertes** : aucune.
+- **Branches ouvertes** : docs/d044-d046-calcul-sdis (à fusionner par le porteur).
 
 ## Journal
+
+### 06/12/2026 — Décisions : calcul aligné sur l'état des indemnités du SDIS
+- **Fait** : D-044 (fin payée = début + durée payée, découpage de la plage payée aux limites 7 h / 22 h, temps ajouté au tarif de la tranche où il tombe, arrondi des interventions au centième d'heure puis au centime par code, pas de règle de réengagement), D-045 (déduction des interventions sur l'astreinte par leur plage payée ; exemple de référence ramené à 3,00 h) et D-046 (durées déclarée, déduite et nette d'astreinte en centièmes d'heure, montant sur la durée nette arrondie) consignées ; statuts de D-040 et D-043 complétés (« modifiée par D-044, D-045 et D-046 ») ; cahier des charges v1.24 (sections 3.4, 3.5, 9 et 13). `CLAUDE.md` inchangé (aucune règle sur l'arrondi, le temps ajouté ou la déduction par la durée réelle). Documentation uniquement, aucun code modifié.
+- **Branche** : docs/d044-d046-calcul-sdis
+- **Décisions liées** : D-040, D-043, D-044, D-045, D-046
 
 ### 01/12/2026 — J3 · étape 3.6 terminée : référentiel et moteur de calcul selon le règlement intérieur
 - **Fait** : migration `supabase/migrations/20261201120000_tarifs_reglement.sql` : tables `grade_base_rates` (tarif de base par grade) et `tarif_coefficients` (coefficient par code A, B, C, D, ASTREINTE), à date d'effet, contraintes nommées, RLS (lecture pour les connectés, écriture par l'administrateur, aucun droit pour anon) ; colonne `activity_types.code_tarif` (A, B, C ou D ; nul pour une astreinte ou une intervention) ; suppression de `reference_rates`. Types régénérés. Seed : tarifs de base fictifs (Sapeur 10,00 puis 12,00 €/h au 01/07/2026, Caporal 11,00 puis 13,00, Sergent 12,00 puis 14,00), coefficients du règlement (A 1, B 2, C 1,5, D 0,75, ASTREINTE 0,09), code D pour Manœuvre, Formation et Administratif, « Réunion » sans code (« taux manquant »), nature « Garde » retirée (D-042) ; jeu de démonstration avec interventions de nuit, du dimanche, des jours fériés fixes et de moins d'une heure. Moteur (`src/engine/`) : jours fériés (`feries.ts`, Pâques par l'algorithme grégorien), découpage des interventions aux limites 7 h / 22 h de Paris et durée payée (`tranches.ts`), montant en entiers (centimes, dix-millièmes, BigInt), somme exacte puis arrondi unique (`remuneration.ts`), résolution du tarif de base et des coefficients à la date de début (`taux.ts`), résultat par activité avec mode de calcul, durée payée, tarif de base et détail par code de tarif ; totaux par code de tarif dans `totaliser` et les restitutions. Couche de données : conversions, lectures et écritures des tarifs de base et des coefficients, hooks, erreurs typées (doublons, valeur négative, code de tarif invalide ou interdit), invalidations sous le préfixe `referentiel` (D-029). Provisoire : `/admin/taux` et la section « Taux de mon grade » affichent « Écran en cours de refonte. ». README mis à jour. Tests : `npm run test` (398, dont les scénarios du règlement dans `src/engine/reglement.test.ts`), `npm run test:rls` (93), `npm run test:e2e` (102 ; montants recalculés, interventions de jour placées un jour ordinaire du mois), `npm run lint` et `npm run build` sans erreur.
