@@ -3,9 +3,9 @@
 > Point de reprise de toute nouvelle conversation (projet Claude ou Claude Code) : lire « État actuel », puis la fin du journal. « État actuel » est réécrit à chaque mise à jour ; le journal ne fait que s'allonger
 
 ## État actuel (mis à jour le 06/12/2026)
-- **En cours** : aucune étape (étape 3.7 en attente de validation et de fusion).
+- **En cours** : aucune étape.
 - **Dernière étape terminée** : J3 · étape 3.7 — moteur de calcul aligné sur l'état des indemnités du SDIS (D-044 à D-046), tous les tests au vert.
-- **Prochaine action** : le porteur fusionne docs/d044-d046-calcul-sdis puis feat/j3-7-calcul-sdis ; projet Claude : valider D-047 (proposée par Claude Code) ; puis spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
+- **Prochaine action** : projet Claude : corriger 6,11 € en 6,12 € dans la consigne de l'étape 3.7 et valider D-047 (proposée par Claude Code) ; puis spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
 - **En attente** :
   - D-047 (choix techniques de l'étape 3.7) proposée au porteur, à consigner dans une branche docs/… après accord.
   - Choix techniques à impact métier de l'étape 3.6, au statut « à valider » dans D-043 (répartition du montant entre les codes de tarif, effacement du code de tarif quand une nature devient astreinte ou intervention).
@@ -19,7 +19,7 @@
   - Désactiver l'inscription publique en production (J4) : `enable_signup` est gardé actif en local, car les tests créent leurs comptes par signUp.
   - Intégration continue GitHub Actions à envisager (lint, build, tests).
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
-- **Branches ouvertes** : docs/d044-d046-calcul-sdis (à fusionner par le porteur), feat/j3-7-calcul-sdis (créée depuis la précédente, à fusionner après elle).
+- **Branches ouvertes** : aucune (docs/d044-d046-calcul-sdis et feat/j3-7-calcul-sdis fusionnées dans main le 06/12/2026, à la demande du porteur).
 
 ## Journal
 
