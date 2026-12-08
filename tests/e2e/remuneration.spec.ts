@@ -173,7 +173,7 @@ test('e) le total du mois est égal à la rémunération totale de l’accueil',
   await expect(menu.getByRole('link').nth(3)).toHaveText('Rémunération')
 })
 
-test('f) administration : nature d’intervention, exclusion des deux cases, indicateur modifiable, comptage', async ({
+test('f) administration : nature d’intervention, exclusion des deux cases, indicateur verrouillé après usage, comptage', async ({
   page,
 }) => {
   const admin = await creerCompteAdmin('e2e-remuneration-admin')
@@ -208,22 +208,26 @@ test('f) administration : nature d’intervention, exclusion des deux cases, ind
   const ligne = page.getByRole('list', { name: 'Liste des natures' }).getByRole('listitem').filter({ hasText: libelle })
   await expect(ligne).toContainText('Intervention')
 
-  // La nature sert à une activité de l'utilisateur : l'indicateur reste modifiable.
+  // Tant qu'aucune activité n'utilise la nature, l'indicateur est modifiable.
+  const modification = page.getByRole('form', { name: 'Modifier la nature' })
+  await ligne.getByRole('button', { name: 'Modifier' }).click()
+  await expect(modification.getByLabel('Est une intervention')).toBeEnabled()
+  await modification.getByRole('button', { name: 'Annuler' }).click()
+
+  // La nature sert à une activité de l'utilisateur : l'indicateur est
+  // verrouillé, avec l'explication (D-050) ; le libellé reste modifiable.
   await insererActivite(utilisateur, code, jourDuMois(12), '10:00', jourDuMois(12), '11:00')
   await page.reload()
   await ligne.getByRole('button', { name: 'Modifier' }).click()
-  const modification = page.getByRole('form', { name: 'Modifier la nature' })
-  await expect(modification.getByLabel('Est une intervention')).toBeEnabled()
-  await modification.getByLabel('Est une intervention').uncheck()
+  await expect(modification.getByLabel('Est une intervention')).toBeDisabled()
+  await expect(modification.getByLabel('Est une intervention')).toBeChecked()
+  await expect(modification.getByText('Cette nature a déjà été utilisée.', { exact: false })).toBeVisible()
+  await modification.getByLabel('Libellé').fill(`${libelle} bis`)
   await modification.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByText('Nature modifiée', { exact: true })).toBeVisible()
   await expect
     .poll(async () => (await requeteSql(`select est_intervention from public.activity_types where code = $1`, [code])).rows[0].est_intervention)
-    .toBe(false)
-  await ligne.getByRole('button', { name: 'Modifier' }).click()
-  await page.getByRole('form', { name: 'Modifier la nature' }).getByLabel('Est une intervention').check()
-  await page.getByRole('form', { name: 'Modifier la nature' }).getByRole('button', { name: 'Enregistrer' }).click()
-  await expect(page.getByText('Nature modifiée', { exact: true })).toBeVisible()
+    .toBe(true)
 
   // L'activité de l'utilisateur compte dans ses interventions ; une nature
   // d'intervention est payée aux tarifs des interventions (D-040, D-041) :

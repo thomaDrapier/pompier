@@ -304,8 +304,11 @@ déroulé d'une mise à jour.
 ### Chaîne de déploiement (`.github/workflows/recette.yml`)
 
 Déclenchée à chaque mise à jour de `main` et à la demande (onglet **Actions** >
-**Recette** > **Run workflow**). Une seule exécution à la fois : une exécution plus
-récente annule celle en cours.
+**Recette** > **Run workflow**), sauf quand la mise à jour ne touche que de la
+documentation : `docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`
+(filtre `paths-ignore`, D-052). Toute autre modification (code, tests, migrations,
+configuration, workflow) la déclenche. Une seule exécution à la fois : une
+exécution plus récente annule celle en cours.
 
 1. **Job `controles`** (aucun secret) : `npm ci`, `npm run lint`, `npm run build`,
    `npm run test` (dont le contrôle du workflow lui-même, `tests/ci/`), Supabase

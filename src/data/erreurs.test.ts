@@ -6,6 +6,7 @@ import {
   ErreurDejaServi,
   ErreurDonnees,
   ErreurDoublon,
+  ErreurModeCalculVerrouille,
   ErreurCodeTarifInterdit,
   ErreurCodeTarifInvalide,
   ErreurValeurNegative,
@@ -153,6 +154,25 @@ describe('traduireErreur : verrou de « est une astreinte » (D-022)', () => {
   it('ne le reconnaît pas avec un seul des deux', () => {
     expect(traduireErreur({ code: 'SPV01', message: 'autre' })).toBeInstanceOf(ErreurDonnees)
     expect(traduireErreur({ code: 'P0001', message: 'est_astreinte_verrouille' })).toBeInstanceOf(
+      ErreurDonnees,
+    )
+  })
+})
+
+describe('traduireErreur : verrou du mode de calcul (D-050)', () => {
+  it('reconnaît le verrou au code ET au message réunis', () => {
+    const erreur = traduireErreur({ code: 'SPV02', message: 'mode_calcul_verrouille' })
+
+    expect(erreur).toBeInstanceOf(ErreurModeCalculVerrouille)
+    expect(erreur.message).toContain('Cette nature a déjà été utilisée.')
+  })
+
+  it('ne le reconnaît pas avec un seul des deux, ni avec le code de D-022', () => {
+    expect(traduireErreur({ code: 'SPV02', message: 'autre' })).toBeInstanceOf(ErreurDonnees)
+    expect(traduireErreur({ code: 'P0001', message: 'mode_calcul_verrouille' })).toBeInstanceOf(
+      ErreurDonnees,
+    )
+    expect(traduireErreur({ code: 'SPV01', message: 'mode_calcul_verrouille' })).toBeInstanceOf(
       ErreurDonnees,
     )
   })

@@ -31,8 +31,8 @@ Le porteur du projet est aussi l'unique administrateur. Niveau : intermédiaire
 - Quand le porteur transmet une décision venant du projet Claude : la recopier
   fidèlement dans `docs/decisions.md`, reporter ses effets dans
   `docs/cahier_des_charges.md` (version incrémentée + ligne dans la section 13),
-  mettre à jour `docs/avancement.md` et, si besoin, ce fichier, le tout dans une même
-  branche `docs/…`.
+  mettre à jour `docs/avancement.md` et, si besoin, ce fichier, le tout dans la
+  branche unique de l'instruction (D-052, voir section Git).
 - Ne jamais prendre seul une décision métier : si une règle métier manque ou est
   ambiguë, s'arrêter et demander au porteur, qui la tranchera dans le projet Claude.
 - Consigner toute décision technique notable dans `docs/decisions.md`
@@ -54,21 +54,34 @@ React Router · vite-plugin-pwa · Tailwind CSS + shadcn/ui · Recharts · TanSt
 date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 
 ## Règles métier non négociables
-- Référentiel unique et commun (tables `grades`, `activity_types`, `reference_rates`) :
-  aucun taux personnalisé ; seul l'administrateur le modifie.
-- Taux à date d'effet : un changement de barème ajoute une ligne et n'écrase jamais
-  l'historique ; seule la correction d'une erreur de saisie par l'administrateur modifie
-  ou supprime une ligne existante (D-019). Les montants passés ne changent que par une
-  date d'effet passée, une correction ou une suppression (D-021).
+- Référentiel unique et commun (tables `grades`, `activity_types`, `grade_base_rates`,
+  `tarif_coefficients`, D-041) : aucun taux personnalisé ; seul l'administrateur le
+  modifie.
+- Tarifs de base et coefficients à date d'effet : un changement de barème ajoute une
+  ligne et n'écrase jamais l'historique ; seule la correction d'une erreur de saisie par
+  l'administrateur modifie ou supprime une ligne existante (D-019). Les montants passés
+  ne changent que par une date d'effet passée, une correction ou une suppression (D-021).
 - Ne JAMAIS coder un taux en dur, ni en inventer un, ni inventer une règle du SDIS.
 - Durée nette d'astreinte = durée de (union des astreintes) privée de
   (union de toutes les autres activités, quelle que soit leur nature).
   Pas de double déduction.
 - Deux astreintes ne se chevauchent jamais (refus à la saisie et en base) ; anomalie
   signalée sinon (D-010).
-- Taux applicable : grade de l'utilisateur à la date de début de l'activité, puis taux
-  (grade, nature) en vigueur à cette date ; sinon « taux manquant », activité exclue
-  des totaux avec alerte visible.
+- Calcul (cahier des charges, section 3.5) : seule référence, le règlement intérieur du
+  SDIS du Nord (D-040). Montant = durée × tarif de base horaire du grade de
+  l'utilisateur à la date de début × coefficient d'un code de tarif (A, B, C, D ou
+  ASTREINTE), tarifs et coefficients en vigueur à cette date (D-041). Le mode de calcul
+  découle de la nature : intervention (première heure due, puis tout quart d'heure
+  commencé ; tarifs A, B, C selon l'heure et le jour, D-040, D-044), astreinte (durée
+  nette × ASTREINTE, D-046) ou taux fixe (code de tarif de la nature, D-051). Durées
+  payées en centièmes d'heure arrondis au plus proche, puis montant arrondi au centime,
+  demi vers le haut (D-044, D-046, D-051). Les gardes sont hors périmètre (D-042).
+- Grade, tarif de base ou coefficient manquant à la date, ou nature à taux fixe sans
+  code de tarif : « taux manquant », activité exclue des totaux avec alerte visible
+  (D-011, D-040).
+- « Est une astreinte », « est une intervention » et le code de tarif d'une nature sont
+  verrouillés dès qu'une activité l'utilise, dans l'interface et dans la base (D-022,
+  D-050).
 - Montants et durées nettes : calculés à la lecture, jamais stockés.
 - Le moteur de calcul est un module pur (`src/engine/`), sans dépendance à React ni à
   Supabase, écrit une seule fois et couvert par des tests Vitest.
@@ -80,7 +93,19 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 - La clé secret / `service_role` de Supabase n'est JAMAIS côté client.
 - Seules `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (qui contient la clé
   publishable) vont dans `.env.local` (non versionné).
+- Secrets et variables de la recette : au niveau du dépôt GitHub ; la clé secrète
+  (`service_role`) n'est jamais utilisée ; jamais le seed sur la base de recette (D-048).
 - Aucune donnée personnelle réelle dans les exemples, jeux de test ou seeds.
+
+## Environnements (D-048)
+- Local (Supabase local, seed et comptes fictifs), recette (projet Supabase en ligne et
+  Cloudflare, données fictives, aucun seed) et production (créée au J4).
+- Chaîne `.github/workflows/recette.yml` à chaque mise à jour de `main` : contrôles de
+  D-025 contre un Supabase local, puis seulement s'ils réussissent, migrations de la
+  base de recette et publication sur Cloudflare. Une mise à jour qui ne touche que de
+  la documentation (`docs/**`, `*.md`) ne la déclenche pas (D-052).
+- Toute modification du workflow, de `wrangler.jsonc`, de `public/_headers` ou des
+  secrets met à jour `docs/architecture-recette.html`.
 
 ## Méthode de travail
 - Suivre les jalons J0 à J5 dans l'ordre ; au J1, moteur de calcul et tests AVANT l'interface.
@@ -97,8 +122,10 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 ## Git
 - Ne jamais committer directement sur `main`. Une branche par tâche :
   `feat/<jalon>-<sujet>` (ex. `feat/j0-2-pwa`), `fix/<sujet>`, `docs/<sujet>`.
-- Toute modification de `CLAUDE.md` ou de `docs/` passe par une branche `docs/…`
-  courte, fusionnée dans `main` dès que les fichiers sont à jour, séparément du code.
+- Une instruction du projet Claude = une seule branche (`feat/…` ou `fix/…`, ou
+  `docs/…` si elle ne touche que la documentation), qui regroupe documentation et code
+  et qui est fusionnée une seule fois dans `main` ; la décision technique éventuelle de
+  Claude Code est consignée dans cette même branche (D-052).
 - En fin de tâche : mettre à jour `docs/avancement.md` (« État actuel » réécrit, entrée
   ajoutée au journal) dans la branche de la tâche, puis commit, push et fusion dans
   `main` sans attendre l'accord du porteur (D-025). Pour `feat/…` et `fix/…`, ne
@@ -107,8 +134,7 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
   compte. Après la fusion : pousser `main`, supprimer la branche, donner un compte
   rendu court. Après une fusion qui touche `CLAUDE.md` ou `docs/`, rappeler au
   porteur de cliquer sur « Sync now » dans le projet Claude.
-- Exception à la règle des branches `docs/…` : `docs/avancement.md` est toujours mis à
-  jour dans la branche de la tâche qu'il décrit.
+- `docs/avancement.md` est toujours mis à jour dans la branche de la tâche qu'il décrit.
 
 ## Style
 - Réponses en français, concises.

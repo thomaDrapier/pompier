@@ -18,6 +18,8 @@ export const SQLSTATE = {
   exclusion: '23P01',
   /** Code propre à l'application : verrou de « est une astreinte » (D-022). */
   astreinteVerrouillee: 'SPV01',
+  /** Code propre à l'application : verrou de « est une intervention » et du code de tarif (D-050). */
+  modeCalculVerrouille: 'SPV02',
 } as const
 
 /** Code et message de l'erreur levée par le trigger de la base (D-010). */
@@ -27,6 +29,10 @@ export const MESSAGE_CHEVAUCHEMENT_ASTREINTES = 'chevauchement_astreintes'
 /** Code et message de l'erreur levée par le verrou de « est une astreinte » (D-022). */
 export const CODE_ASTREINTE_VERROUILLEE = SQLSTATE.astreinteVerrouillee
 export const MESSAGE_ASTREINTE_VERROUILLEE = 'est_astreinte_verrouille'
+
+/** Code et message de l'erreur levée par le verrou du mode de calcul (D-050). */
+export const CODE_MODE_CALCUL_VERROUILLE = SQLSTATE.modeCalculVerrouille
+export const MESSAGE_MODE_CALCUL_VERROUILLE = 'mode_calcul_verrouille'
 
 /** Cas de doublon refusés par la base, avec le nom de la contrainte correspondante. */
 export const CONTRAINTES_UNICITE = {
@@ -133,6 +139,19 @@ export class ErreurAstreinteVerrouillee extends Error {
   }
 }
 
+/**
+ * Erreur métier : « est une intervention » et le code de tarif ne peuvent
+ * plus changer, car une activité utilise la nature (D-050).
+ */
+export class ErreurModeCalculVerrouille extends Error {
+  constructor() {
+    super(
+      'Cette nature a déjà été utilisée. Pour changer ce comportement, créez une nouvelle nature et archivez celle-ci.',
+    )
+    this.name = 'ErreurModeCalculVerrouille'
+  }
+}
+
 /** Erreur métier : un tarif de base ou un coefficient négatif a été refusé (D-027, D-041). */
 export class ErreurValeurNegative extends Error {
   constructor() {
@@ -204,8 +223,9 @@ function casDoublon(contrainte: string | null): CasDoublon | null {
 
 /**
  * Traduit une erreur renvoyée par Supabase en erreur de l'application.
- * Le chevauchement d'astreintes et le verrou de « est une astreinte » sont
- * reconnus au code ET au message réunis : le code seul pourrait venir d'une
+ * Le chevauchement d'astreintes et les verrous de « est une astreinte »
+ * (D-022) et du mode de calcul (D-050) sont reconnus au code ET au message
+ * réunis : le code seul pourrait venir d'une
  * autre contrainte. Les doublons, les valeurs négatives, les codes de tarif
  * (D-041) et l'exclusion astreinte / intervention (D-032) sont reconnus au
  * code ET au nom de la contrainte.
@@ -224,6 +244,12 @@ export function traduireErreur(erreur: ErreurSupabase): Error {
     erreur.message === MESSAGE_ASTREINTE_VERROUILLEE
   ) {
     return new ErreurAstreinteVerrouillee()
+  }
+  if (
+    erreur.code === CODE_MODE_CALCUL_VERROUILLE &&
+    erreur.message === MESSAGE_MODE_CALCUL_VERROUILLE
+  ) {
+    return new ErreurModeCalculVerrouille()
   }
   if (erreur.code === SQLSTATE.unicite) {
     const cas = casDoublon(contrainte)

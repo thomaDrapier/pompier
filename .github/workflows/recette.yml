@@ -1,6 +1,7 @@
 # Environnement de recette (D-048) : contrôles puis déploiement continu.
 #
-# À chaque mise à jour de main (ou lancement manuel depuis l'onglet Actions) :
+# À chaque mise à jour de main qui ne touche pas QUE de la documentation (D-052),
+# ou lancement manuel depuis l'onglet Actions :
 #   1. job « controles » : lint, build, tests unitaires, tests RLS et de parcours
 #      contre un Supabase LOCAL lancé dans le job (contrôles de D-025) ;
 #   2. job « deploiement », seulement si « controles » réussit : migrations
@@ -10,7 +11,8 @@
 #
 # Garde-fous vérifiés par tests/ci/workflow.test.ts (npm run test) : aucun
 # « --include-seed », aucun « db reset » distant, aucun secret dans le job
-# « controles », aucune valeur de clé en clair.
+# « controles », aucune valeur de clé en clair ; la documentation seule ne
+# déclenche pas la chaîne, le code, les migrations et le workflow si.
 # À chaque modification : mettre à jour docs/architecture-recette.html.
 
 name: Recette
@@ -18,6 +20,14 @@ name: Recette
 on:
   push:
     branches: [main]
+    # D-052 : une mise à jour qui ne touche que la documentation (docs/**,
+    # CLAUDE.md, README.md et les autres fichiers *.md) ne relance ni les
+    # contrôles ni la publication. Dès qu'un autre fichier est modifié (code,
+    # tests, migrations, configuration, workflow), la chaîne se déclenche.
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  # Lancement manuel toujours possible (onglet Actions › Recette › Run workflow).
   workflow_dispatch:
 
 # Une seule exécution à la fois : une exécution plus récente annule celle en cours.
