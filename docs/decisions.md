@@ -627,3 +627,19 @@
   - Une page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
 - **Conséquences** : workflow GitHub Actions, configuration Cloudflare, en-têtes de cache, README et page d'architecture ; avance une partie du J4 (hébergeur, intégration continue) ; cahier des charges v1.25 (sections 6, 6.3, 10, 11 et 13).
 - **Statut** : intégrée au cahier des charges v1.25
+
+## D-049 — Choix techniques de l'environnement de recette
+- **Date** : 08/12/2026
+- **Origine** : Claude Code
+- **Contexte** : mise en place de la recette décidée par D-048 (branche feat/recette-ci).
+- **Décision** :
+  - Workflow unique `.github/workflows/recette.yml`, déclenché par une mise à jour de `main` et à la demande (`workflow_dispatch`) ; `concurrency` (groupe `recette`, `cancel-in-progress`) : une exécution plus récente annule celle en cours ; jeton GitHub en lecture seule (`permissions: contents: read`).
+  - Job `controles` sans aucun secret ni variable du dépôt : Node 24 (LTS, comme le poste), `npm ci`, lint, build, tests unitaires, `npx supabase start -x studio,imgproxy,logflare,vector,edge-runtime` (services inutiles aux tests non démarrés), `npx supabase db reset`, variables locales tirées de `supabase status -o env` (clé publishable, à défaut anon), tests RLS, Chromium de Playwright, tests de parcours ; rapport Playwright joint en cas d'échec (7 jours).
+  - Job `deploiement` (`needs: controles`) : CLI Supabase du projet (version figée par `package.json`) ; `supabase link --project-ref`, puis `supabase db push --remote --password … --yes` (la CLI v3 vise la base locale sans `--remote`) ; `npm run build` avec les variables du dépôt ; `npx wrangler deploy`. Chaque secret n'est donné qu'à l'étape qui l'utilise.
+  - Contrôle du workflow par un test Vitest (`tests/ci/`, exécuté par `npm run test`) : échec si `--include-seed`, un `db reset` distant ou hors du job `controles`, un secret ou une variable dans le job `controles`, une valeur de clé, de jeton, d'adresse de projet ou d'identifiant de compte en clair, ou un déploiement qui n'attend pas les contrôles ; le test vérifie aussi qu'il détecte chacun de ces écarts.
+  - Cloudflare : `wrangler.jsonc` (Worker `spv-recette` sans script, `assets.directory` = `./dist`, `not_found_handling` = `single-page-application`, observabilité désactivée, aucun `account_id` dans le fichier) ; `wrangler` en dépendance de développement (version figée par `package-lock.json`).
+  - Cache (`public/_headers`, copié dans `dist/`) : `Cache-Control: no-cache` pour tous les fichiers par défaut (index.html, `sw.js`, `workbox-*.js`, `registerSW.js`, manifeste, icônes) ; fichiers de `assets/` (nom versionné par Vite) en `public, max-age=31536000, immutable`.
+  - Application : lien de réinitialisation déjà construit sur `window.location.origin` (D-016) ; service worker inchangé (`autoUpdate`, precache des seuls fichiers de l'interface, aucun `runtimeCaching`) ; manifeste et icônes vérifiés après compilation.
+  - Page `docs/architecture-recette.html` : fichier HTML unique sans ressource externe, données (briques, flux, secrets, étapes du déroulé) décrites en JavaScript dans la page, schéma SVG cliquable, panneau de détail, déroulé animé avec branche « échec des tests », tableau des secrets, thème clair ou sombre ; sur téléphone, le schéma défile horizontalement et le panneau passe sous le schéma. Aucune valeur réelle. À tenir à jour à chaque modification du workflow, de `wrangler.jsonc`, de `public/_headers` ou des secrets (règle du README).
+- **Conséquences** : `.github/workflows/recette.yml`, `wrangler.jsonc`, `public/_headers`, `tests/ci/`, `vitest.config.ts`, `package.json`, `.gitignore`, README, `docs/architecture-recette.html`. Aucun impact métier.
+- **Statut** : validée
