@@ -191,10 +191,16 @@ test('doublon exact : avertissement, puis « Enregistrer quand même »', async 
 
   // « Annuler » : rien n'est enregistré, la saisie est conservée.
   await dialogue.getByRole('button', { name: 'Annuler' }).click()
+  // Attendre la fin de la fermeture : pendant son animation, le dialogue
+  // reste dans la page et masque le formulaire aux technologies d'assistance ;
+  // « Enregistrer » (nom non exact) désignait alors « Enregistrer quand
+  // même » du dialogue en train de se fermer, et le test échouait parfois.
+  await expect(dialogue).toHaveCount(0)
   await expect(page.getByLabel('Heure de fin')).toHaveValue('08:45')
 
-  await page.getByRole('button', { name: 'Enregistrer' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Enregistrer quand même' }).click()
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+  await expect(dialogue).toContainText('Une activité identique existe déjà.')
+  await dialogue.getByRole('button', { name: 'Enregistrer quand même' }).click()
 
   await expect(page.getByText('Activité enregistrée')).toBeVisible()
   await expect(lignesActivites(page)).toHaveCount(2)

@@ -66,7 +66,7 @@
   - Les modifications de documentation passent par des branches `docs/…` courtes, fusionnées dès validation, séparément du code.
   - Après chaque fusion dans `main` touchant `CLAUDE.md` ou `docs/`, le porteur clique sur « Sync now » dans le projet Claude.
 - **Conséquences** : tant qu'une branche n'est pas fusionnée, le projet Claude ignore son contenu ; pour un avis sur un travail en cours, le porteur colle le contenu concerné dans le projet Claude.
-- **Statut** : intégrée au cahier des charges v1.3
+- **Statut** : intégrée au cahier des charges v1.3 ; modifiée par D-052
 
 ## D-006 — Cahier des charges au format Markdown
 - **Date** : 05/11/2026
@@ -311,7 +311,7 @@
   - Après chaque fusion, Claude Code donne au porteur un compte rendu court (branche, contenu, résultat des contrôles) et lui rappelle de cliquer sur « Sync now » dans le projet Claude.
   - En cas d'incident sur un conflit de fusion, Claude Code s'arrête et demande au porteur.
 - **Conséquences** : cahier des charges v1.15 (sections 12.2, 12.3 et 13) ; CLAUDE.md (section Git) ; instructions du projet Claude (mises à jour par le porteur). Si une décision antérieure exige l'accord du porteur avant la fusion, la signaler au porteur dans le compte rendu sans la modifier.
-- **Statut** : intégrée au cahier des charges v1.15
+- **Statut** : intégrée au cahier des charges v1.15 ; modifiée par D-052
 
 ## D-026 — Unicité du libellé des natures d'activité
 - **Date** : 17/11/2026
@@ -412,7 +412,7 @@
   - Les restitutions comptent les interventions ensemble, avec un détail par nature.
   - Aucune nature n'est fixée par cette décision : elles sont créées par l'administrateur depuis l'écran d'administration (en production, au J4). Le seed peut en créer avec des taux fictifs.
 - **Conséquences** : migration au J3 (colonne, contrainte d'exclusion astreinte / intervention, tests) ; écran d'administration des natures (case « Est une intervention ») et restitutions, à décrire dans docs/specifications_ecrans.md v1.3 ; seed et jeu de démonstration (étape 3.1) ; cahier des charges v1.19 (sections 3.3, 7, 8, 11 et 13).
-- **Statut** : intégrée au cahier des charges v1.19
+- **Statut** : intégrée au cahier des charges v1.19 ; modifiée par D-050 (indicateur verrouillé dès qu'une activité utilise la nature)
 
 ## D-033 — Ventilation des activités à cheval sur plusieurs périodes
 - **Date** : 17/11/2026
@@ -610,7 +610,7 @@
   - Montant = durée nette (centièmes) × tarif de base × coefficient ASTREINTE, arrondi au centime le plus proche (demi vers le haut).
   - Inchangé : la ventilation des durées d'astreinte par période (D-033) reste calculée en minutes exactes pour les restitutions ; les natures à taux fixe gardent la durée réelle en minutes et un arrondi unique (points à réexaminer).
 - **Conséquences** : moteur (astreintes) et tests ; cahier des charges v1.24 (sections 3.4, 3.5, 9). Remplace l'arrondi unique en minutes exactes de D-040 et D-043 pour les astreintes.
-- **Statut** : intégrée au cahier des charges v1.24
+- **Statut** : intégrée au cahier des charges v1.24 ; modifiée par D-051 (natures à taux fixe)
 
 ## D-047 — Choix techniques de l'étape 3.7 (calcul aligné sur l'état des indemnités du SDIS)
 - **Date** : 06/12/2026
@@ -625,7 +625,7 @@
   - Les durées d'astreinte en minutes (affichage, totaux, ventilation par période de D-033) utilisent elles aussi la plage payée des interventions, mais en minutes exactes, pour rester cohérentes avec la déduction.
   - La répartition « au plus fort reste » de D-043 n'a plus d'effet (chaque code d'intervention est arrondi séparément ; une astreinte ou une nature à taux fixe n'a qu'un code). Elle reste dans le code, sans effet ; le point « à valider » correspondant de D-043 ne se pose plus.
 - **Conséquences** : `src/engine/types.ts`, `index.ts`, `astreintes.ts`, `tranches.ts`, `remuneration.ts` et leurs tests. Écarts visibles : les durées restent affichées en minutes exactes alors que le paiement porte sur des centièmes (ex. 827 min affichées « 13 h 47 », astreinte payée 13,78 h) ; une intervention de 45 min sur une astreinte affiche « déduite 1 h 00 ». Aucun écran n'affiche encore le détail par code.
-- **Statut** : validée par le porteur dans le projet Claude le 08/12/2026. Le code de la répartition « au plus fort reste », devenu sans effet, sera retiré à la prochaine étape de développement.
+- **Statut** : validée par le porteur dans le projet Claude le 08/12/2026. Le code de la répartition « au plus fort reste », devenu sans effet, est retiré (étape 3.8).
 
 ## D-048 — Environnement de recette et déploiement continu
 - **Date** : 08/12/2026
@@ -657,4 +657,50 @@
   - Application : lien de réinitialisation déjà construit sur `window.location.origin` (D-016) ; service worker inchangé (`autoUpdate`, precache des seuls fichiers de l'interface, aucun `runtimeCaching`) ; manifeste et icônes vérifiés après compilation.
   - Page `docs/architecture-recette.html` : fichier HTML unique sans ressource externe, données (briques, flux, secrets, étapes du déroulé) décrites en JavaScript dans la page, schéma SVG cliquable, panneau de détail, déroulé animé avec branche « échec des tests », tableau des secrets, thème clair ou sombre ; sur téléphone, le schéma défile horizontalement et le panneau passe sous le schéma. Aucune valeur réelle. À tenir à jour à chaque modification du workflow, de `wrangler.jsonc`, de `public/_headers` ou des secrets (règle du README).
 - **Conséquences** : `.github/workflows/recette.yml`, `wrangler.jsonc`, `public/_headers`, `tests/ci/`, `vitest.config.ts`, `package.json`, `.gitignore`, README, `docs/architecture-recette.html`. Aucun impact métier.
+- **Statut** : validée
+
+## D-050 — Verrouillage du mode de calcul d'une nature
+- **Date** : 08/12/2026
+- **Origine** : projet Claude
+- **Contexte** : depuis D-040 et D-041, « est une intervention » et le code de tarif décident du calcul d'une nature (intervention, astreinte, ou taux fixe et son coefficient). D-032 laissait « est une intervention » modifiable à tout moment, au motif qu'il n'avait aucun effet sur les montants ; ce n'est plus vrai. Les modifier sur une nature déjà utilisée changerait rétroactivement les montants de tous les utilisateurs.
+- **Décision** :
+  - Sur le modèle de D-022, « est une intervention » et le code de tarif d'une nature sont modifiables tant qu'aucune activité, de quelque utilisateur que ce soit, n'utilise cette nature ; ils sont ensuite verrouillés.
+  - Pour changer le calcul d'une nature utilisée, l'administrateur crée une nouvelle nature et archive l'ancienne (D-018) ; les activités existantes et leurs montants restent inchangés.
+  - Défense en profondeur : verrou dans l'interface (champs non modifiables, avec une explication) et contrôle dans la base, indépendant de la RLS, sans révéler aucune donnée d'activité (même principe que D-022 et D-029).
+  - Le libellé, le code et l'ordre restent modifiables à tout moment (D-023).
+- **Conséquences** : migration (extension du verrou de D-022 à `est_intervention` et `code_tarif`) et tests ; écran Natures (spécifications v1.4) ; remplace, dans D-032, la règle « modifiable à tout moment » ; cahier des charges v1.26 (sections 3.3 et 13).
+- **Statut** : intégrée au cahier des charges v1.26
+
+## D-051 — Arrondi des natures à taux fixe au centième d'heure
+- **Date** : 08/12/2026
+- **Origine** : projet Claude
+- **Contexte** : D-046 laisse les natures à taux fixe (manœuvre, formation, administratif) en minutes exactes avec un arrondi unique, « à réexaminer ». Les interventions et les astreintes sont arrondies au centième d'heure, comme sur l'état des indemnités du SDIS (D-044, D-046).
+- **Décision** :
+  - Durée payée d'une nature à taux fixe = durée réelle convertie en centièmes d'heure, arrondie au plus proche (même règle que D-044 et D-046).
+  - Montant = centièmes × tarif de base × coefficient du code de tarif, arrondi au centime le plus proche (demi vers le haut).
+  - À revérifier sur le premier état des indemnités du SDIS qui comportera une ligne de taux fixe.
+- **Conséquences** : moteur (taux fixe) et tests ; cahier des charges v1.26 (sections 3.5 et 13). Remplace, pour les natures à taux fixe, la durée en minutes et l'arrondi unique de D-040, D-043 et D-046.
+- **Statut** : intégrée au cahier des charges v1.26
+
+## D-052 — Réduction des publications : filtre de chemins et une fusion par instruction
+- **Date** : 08/12/2026
+- **Origine** : projet Claude
+- **Contexte** : depuis D-048, chaque fusion dans `main` relance les contrôles et republie la recette, même pour une modification de documentation seule ; une instruction produit souvent plusieurs fusions (branche `docs/…`, branche `feat/…`, décision technique).
+- **Décision** :
+  - Le workflow « Recette » ne se déclenche pas quand une mise à jour de `main` ne touche que de la documentation : `docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`. Toute autre modification (code, tests, migrations, configuration, workflow) le déclenche. Le lancement manuel reste possible.
+  - Une instruction du projet Claude se réalise dans une seule branche (`feat/…` ou `fix/…`, ou `docs/…` si elle ne touche que la documentation), qui regroupe documentation et code, et qui est fusionnée une seule fois dans `main` après les contrôles de D-025. La décision technique éventuelle de Claude Code est consignée dans cette même branche.
+- **Conséquences** : `.github/workflows/recette.yml` (filtre de chemins) et son test de contrôle ; remplace, dans D-005 et D-025, la séparation obligatoire des branches `docs/…` et du code ; cahier des charges v1.26 (sections 12.2, 12.3 et 13) ; `CLAUDE.md` (section Git).
+- **Statut** : intégrée au cahier des charges v1.26
+
+## D-053 — Choix techniques de l'étape 3.8 (verrou du calcul, arrondi des taux fixes, filtre de chemins)
+- **Date** : 08/12/2026
+- **Origine** : Claude Code
+- **Contexte** : étape 3.8, application de D-050, D-051 et D-052, retrait du code sans effet (D-047) et stabilisation de deux tests de parcours (branche `feat/j3-8-verrou-arrondi`).
+- **Décision** :
+  - Verrou de D-050 : fonction sœur `verrouiller_mode_calcul()` et trigger `activity_types_verrouiller_mode_calcul` (avant modification de `est_intervention` ou `code_tarif`), sur le modèle exact de D-022 : `security definer`, `search_path` vide, verrou de ligne `for update` sur la nature, exécution retirée à `public`, `anon` et `authenticated`. Seul un changement effectif est refusé (renvoyer la même valeur est accepté). Refus au code SQLSTATE dédié `SPV02` et au message fixe `mode_calcul_verrouille` (D-022 garde `SPV01`), reconnus ensemble par le client (`ErreurModeCalculVerrouille`). La fonction de D-022 reste inchangée.
+  - Écran Natures : la case « Est une intervention » est grisée comme « Est une astreinte » dès que `nature_utilisee()` répond vrai (et pendant la vérification), avec l'explication de D-022, affichée une seule fois sous les deux cases. En cas de refus de la base (nature utilisée entre-temps), les cases se grisent après relecture. L'écran n'a pas encore de champ « code de tarif » (spécifications v1.4) : le verrou de ce champ est assuré par la base.
+  - Taux fixe (D-051) : même calcul que les autres modes, `centiemesDHeure` puis `montantDesCentiemes` ; `DetailTarif.centiemes` est désormais renseigné pour le taux fixe. Retrait de `calculerMontant` (répartition « au plus fort reste », sans effet depuis D-044 et D-047), de ses types et de ses tests.
+  - Filtre de D-052 : `paths-ignore` (`docs/**`, `**.md`) sur l'événement `push` ; `workflow_dispatch` conservé. Le test `tests/ci/workflow.test.ts` simule le filtre de GitHub sur le workflow réel (documentation seule : pas de déclenchement ; code, tests, migration, configuration, workflow : déclenchement) et échoue si le lancement manuel disparaît.
+  - Tests de parcours instables, corrigés à la cause (aucune relance ajoutée) : « doublon exact » (échec reproduit : 1 sur 30 passages) cliquait sur « Enregistrer » pendant l'animation de fermeture du dialogue, quand le nom non exact désignait « Enregistrer quand même » du dialogue sortant : le test attend la fermeture du dialogue et utilise le nom exact. « Réinitialisation complète » : la lecture de Mailpit se faisait dans `expect.poll`, qui ne relance pas une fonction qui lève une erreur ; une réponse non JSON ou une connexion interrompue sous charge faisait donc échouer le test au lieu d'attendre (cause la plus probable : l'échec n'a pas pu être reproduit, 30 passages isolés et deux suites complètes réussis). La lecture traite désormais toute erreur comme « pas encore », vérifie le code de réponse, recherche l'adresse exacte du compte et exige un lien de type « recovery ».
+- **Conséquences** : migration `20261208120000_verrou_mode_calcul.sql` ; `src/data/erreurs.ts`, `src/features/admin/messages.ts`, `NaturesScreen.tsx` ; `src/engine/` ; `.github/workflows/recette.yml`, `tests/ci/` ; tests RLS, unitaires et de parcours (`tests/e2e/aides.ts`, `activites.spec.ts`, `remuneration.spec.ts`) ; README et `docs/architecture-recette.html`. Aucun impact métier.
 - **Statut** : validée

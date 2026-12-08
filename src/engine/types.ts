@@ -93,9 +93,10 @@ export interface DetailTarif {
   minutesPayees: number
   /**
    * Durée payée en centièmes d'heure arrondis au plus proche, base du
-   * montant (D-044, D-046) : minutes payées du code pour une intervention,
-   * durée nette (centiemesAstreinte.nette) pour une astreinte ; null pour
-   * une nature à taux fixe (minutes exactes, arrondi unique).
+   * montant (D-044, D-046, D-051) : minutes payées du code pour une
+   * intervention ou une nature à taux fixe, durée nette
+   * (centiemesAstreinte.nette) pour une astreinte ; null seulement pour une
+   * astreinte dont la durée nette n'est pas connue.
    */
   centiemes: number | null
   /**

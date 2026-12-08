@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.25 |
+| **Version** | 1.26 |
 | **Date** | 08/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
@@ -98,8 +98,8 @@ Liste fixe, gérée uniquement par l'administrateur dans le référentiel. Liste
 
 - un libellé obligatoire et unique (sans distinction de casse, D-026) et un code court, obligatoire, unique (sans distinction de casse) et modifiable à tout moment ; le code est purement informatif : aucune règle ne s'appuie sur sa valeur (D-023) ;
 - un indicateur « est une astreinte » (c'est lui qui déclenche la règle de déduction). Il n'est modifiable que tant qu'aucune activité n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base. Pour changer de comportement, on crée une nouvelle nature et on archive l'ancienne (D-022) ;
-- un indicateur « est une intervention », qui sert aux restitutions (comptage et mise en avant des interventions, détail par nature) et détermine le mode de calcul « intervention » (D-041) ; il est modifiable à tout moment et ne peut pas être coché avec « est une astreinte ». Les types d'interventions (par exemple VSAV, FPT, VRID) sont des natures distinctes (D-032) ;
-- un mode de calcul, qui découle des indicateurs (D-041) : « astreinte » si la nature est une astreinte, « intervention » si elle est une intervention, sinon « taux fixe ». Une nature à taux fixe porte un code de tarif (`code_tarif`, parmi A, B, C et D) choisi par l'administrateur, par exemple D pour les manœuvres, les stages et les tâches administratives, A pour un formateur (règlement intérieur, p. 41 et 42) ; une astreinte ou une intervention n'a pas de code de tarif. Le calcul de chaque mode est décrit en 3.5 ;
+- un indicateur « est une intervention », qui sert aux restitutions (comptage et mise en avant des interventions, détail par nature) et détermine le mode de calcul « intervention » (D-041) ; il ne peut pas être coché avec « est une astreinte ». Comme « est une astreinte », il n'est modifiable que tant qu'aucune activité, de quelque utilisateur que ce soit, n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base (D-050). Les types d'interventions (par exemple VSAV, FPT, VRID) sont des natures distinctes (D-032) ;
+- un mode de calcul, qui découle des indicateurs (D-041) : « astreinte » si la nature est une astreinte, « intervention » si elle est une intervention, sinon « taux fixe ». Une nature à taux fixe porte un code de tarif (`code_tarif`, parmi A, B, C et D) choisi par l'administrateur, par exemple D pour les manœuvres, les stages et les tâches administratives, A pour un formateur (règlement intérieur, p. 41 et 42) ; une astreinte ou une intervention n'a pas de code de tarif. Le code de tarif est verrouillé de la même façon, dans l'interface et dans la base, dès qu'une activité utilise la nature (D-050). Pour changer le calcul d'une nature utilisée, on crée une nouvelle nature et on archive l'ancienne (D-018) ; les activités existantes et leurs montants restent inchangés. Le calcul de chaque mode est décrit en 3.5 ;
 - un indicateur « actif / archivé » : une nature archivée n'est plus proposée à la saisie d'une nouvelle activité, mais reste visible dans l'historique, conservable en modification d'une activité existante et calculée normalement (D-018).
 
 ### 3.4 Règle de calcul des heures d'astreinte
@@ -153,13 +153,13 @@ gantt
 
 **Astreintes (mode « astreinte », règlement p. 40, art. 25) :** montant = durée nette en centièmes d'heure (3.4, D-046) × tarif de base × coefficient ASTREINTE, arrondi au centime le plus proche (demi vers le haut), tous les jours, sans majoration. La durée utilisée est la durée nette, et non la durée déclarée.
 
-**Autres natures (mode « taux fixe ») :** montant = durée réelle × tarif de base × coefficient du code de tarif choisi pour la nature (par exemple D pour les manœuvres, les stages et les tâches administratives ; A pour un formateur, règlement p. 41 et 42).
+**Autres natures (mode « taux fixe ») :** durée payée = durée réelle convertie en centièmes d'heure, arrondie au plus proche (D-051, même règle que D-044 et D-046) ; montant = centièmes × tarif de base × coefficient du code de tarif choisi pour la nature (par exemple D pour les manœuvres, les stages et les tâches administratives ; A pour un formateur, règlement p. 41 et 42), arrondi au centime le plus proche (demi vers le haut). À revérifier sur le premier état des indemnités du SDIS qui comportera une ligne de taux fixe.
 
 **Jours fériés :** les 11 jours fériés légaux nationaux, calculés pour chaque année : 1er janvier, lundi de Pâques, 1er mai, 8 mai, Ascension, lundi de Pentecôte, 14 juillet, 15 août, 1er novembre, 11 novembre, 25 décembre.
 
 **Règles écrites dans le moteur de calcul :** les plages horaires (7 h / 22 h) et la liste des jours fériés sont écrites dans le moteur de calcul, testées et documentées ; les modifier demande une nouvelle décision. Les montants (tarifs de base) et les coefficients restent dans le référentiel.
 
-**Arrondi :** interventions et astreintes : voir ci-dessus (D-044, D-046). Natures à taux fixe : montant arrondi une seule fois au centime le plus proche (demi vers le haut).
+**Arrondi :** voir ci-dessus pour chaque mode : interventions (D-044), astreintes (D-046) et natures à taux fixe (D-051) sont toutes payées en centièmes d'heure arrondis au plus proche, puis au centime le plus proche (demi vers le haut).
 
 **Résolution du tarif et des coefficients** pour une activité de nature N, de début D, pour un utilisateur de grade G à la date D :
 
@@ -350,7 +350,7 @@ flowchart TB
   - local : poste de développement, Supabase local, seed et comptes fictifs ;
   - recette : projet Supabase en ligne `svp-recette-project`, données fictives saisies à la main, aucun seed ; inscription publique désactivée, comptes de test créés par le porteur ; interface publiée sur Cloudflare ;
   - production : créée au J4, séparée de la recette.
-- **Chaîne GitHub Actions (D-048) :** à chaque mise à jour de `main` : 1) contrôles de D-025 (lint, build, tests unitaires, tests RLS et de parcours contre un Supabase local lancé dans le job) ; 2) seulement s'ils réussissent, application des migrations à la base de recette (`supabase db push`, jamais le seed) ; 3) compilation de l'interface avec l'adresse et la clé publique de la recette, puis publication sur Cloudflare. Un échec arrête la chaîne : rien n'est publié. L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre les tests). Secrets et variables sont stockés au niveau du dépôt GitHub ; la clé secrète (`service_role`) n'est jamais utilisée. Le téléphone reçoit la nouvelle version par le service worker (mode `autoUpdate`). La page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
+- **Chaîne GitHub Actions (D-048) :** à chaque mise à jour de `main`, sauf si elle ne touche que de la documentation (`docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`, D-052 ; lancement manuel toujours possible) : 1) contrôles de D-025 (lint, build, tests unitaires, tests RLS et de parcours contre un Supabase local lancé dans le job) ; 2) seulement s'ils réussissent, application des migrations à la base de recette (`supabase db push`, jamais le seed) ; 3) compilation de l'interface avec l'adresse et la clé publique de la recette, puis publication sur Cloudflare. Un échec arrête la chaîne : rien n'est publié. L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre les tests). Secrets et variables sont stockés au niveau du dépôt GitHub ; la clé secrète (`service_role`) n'est jamais utilisée. Le téléphone reçoit la nouvelle version par le service worker (mode `autoUpdate`). La page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
 
 **Structure du dépôt :**
 
@@ -477,8 +477,8 @@ Cette section donne la liste des écrans. Le détail de chaque écran fait l'obj
 - Découpage (D-040, tests unitaires) : une intervention à cheval sur 7 h ou 22 h est découpée en tranches payées chacune à son tarif ; le jour (dimanche, jour férié) est apprécié pour chaque tranche en heure de Paris, y compris lors d'un changement d'heure.
 - Jours fériés (D-040, tests unitaires) : les 11 jours fériés légaux nationaux sont reconnus sur plusieurs années, y compris les jours mobiles (lundi de Pâques, Ascension, lundi de Pentecôte).
 - Première heure et quart d'heure (D-040, D-044, tests unitaires) : une intervention de moins d'une heure est payée une heure ; au-delà, tout quart d'heure commencé est payé ; la plage [début, fin payée] est découpée en tranches, le temps ajouté étant payé au tarif de la tranche où il tombe ; les durées affichées restent les durées réelles ; la déduction sur les astreintes utilise la plage payée (D-045).
-- Une astreinte est payée durée nette × tarif de base × coefficient ASTREINTE, sans majoration ; une nature à taux fixe, durée réelle × tarif de base × coefficient de son code de tarif.
-- Arrondi (D-040, D-044, D-046) : interventions et astreintes au centième d'heure puis au centime par code de tarif ; natures à taux fixe, montant arrondi une seule fois au centime ; toujours demi vers le haut ; l'exemple chiffré de 3.5 donne les montants indiqués.
+- Une astreinte est payée durée nette × tarif de base × coefficient ASTREINTE, sans majoration ; une nature à taux fixe, durée réelle en centièmes d'heure × tarif de base × coefficient de son code de tarif (D-051).
+- Arrondi (D-040, D-044, D-046, D-051) : interventions, astreintes et natures à taux fixe au centième d'heure puis au centime par code de tarif ; toujours demi vers le haut ; l'exemple chiffré de 3.5 donne les montants indiqués.
 - Conformité à l'état des indemnités du SDIS (D-044, D-045, D-046, tests unitaires) : les cas de référence de la partie B de la consigne d'étape 3.7 sont reproduits au centime.
 - Changer un tarif de base ou un coefficient avec une date d'effet future ne modifie pas les montants des activités antérieures.
 - Un utilisateur non administrateur ne peut modifier ni grade du référentiel, ni nature, ni tarif de base, ni coefficient (test automatisé).
@@ -546,7 +546,7 @@ flowchart LR
 
 1. **Projet Claude :** discussion, puis validation par le porteur.
 2. **Projet Claude :** production d'un bloc prêt à transmettre à Claude Code : entrée `D-xxx` pour `docs/decisions.md`, modification du cahier des charges et de `CLAUDE.md` si nécessaire, mise à jour de `docs/avancement.md`.
-3. **Claude Code :** sur une branche `docs/…`, mise à jour des fichiers, commit, push, puis fusion dans `main` par Claude Code (D-025).
+3. **Claude Code :** dans une seule branche par instruction (`feat/…` ou `fix/…`, ou `docs/…` si elle ne touche que la documentation), qui regroupe documentation et code : mise à jour des fichiers, commit, push, puis une seule fusion dans `main` par Claude Code, après les contrôles de D-025 (D-052). La décision technique éventuelle de Claude Code est consignée dans cette même branche.
 4. **Projet Claude :** le porteur clique sur « Sync now ».
 
 Ce cycle est réalisé juste après chaque décision, sans en accumuler plusieurs.
@@ -556,8 +556,9 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 ### 12.3 Règles de développement
 
 - Développer par jalons, dans l'ordre J0 à J5. Le jalon 0 ne comporte aucune interface métier ; le jalon 1 commence par le moteur de calcul et ses tests, avant tout écran de saisie.
-- Ne jamais committer directement sur `main` : une branche par tâche (`feat/…`, `fix/…`, `docs/…`), fusionnée dans `main` par Claude Code, après réussite des contrôles pour le code (D-025). Les modifications de documentation passent par des branches `docs/…` courtes, fusionnées dès que les fichiers sont à jour, séparément du code.
-- Toute tâche se termine par la mise à jour de `docs/avancement.md` (« État actuel » réécrit, entrée ajoutée au journal). Par exception à la règle des branches `docs/…`, ce fichier est mis à jour dans la branche de la tâche qu'il décrit, afin que `main` reflète toujours exactement ce qui a été fusionné.
+- Ne jamais committer directement sur `main` : une branche par tâche (`feat/…`, `fix/…`, `docs/…`), fusionnée dans `main` par Claude Code, après réussite des contrôles pour le code (D-025). Une instruction du projet Claude se réalise dans une seule branche, qui regroupe documentation et code et qui est fusionnée une seule fois dans `main` (D-052).
+- Le workflow « Recette » ne se déclenche pas quand une mise à jour de `main` ne touche que de la documentation (`docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`) ; toute autre modification le déclenche ; le lancement manuel reste possible (D-052).
+- Toute tâche se termine par la mise à jour de `docs/avancement.md` (« État actuel » réécrit, entrée ajoutée au journal). Ce fichier est mis à jour dans la branche de la tâche qu'il décrit, afin que `main` reflète toujours exactement ce qui a été fusionné.
 - Avant toute fonctionnalité non triviale : résumer le plan en quelques lignes et attendre l'accord du porteur du projet.
 - Fournir du code complet (jamais de « ... »), le chemin de chaque fichier et la façon de le tester.
 - Écrire le code en TypeScript strict, commenté en français pour les règles métier.
@@ -597,3 +598,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.23 | 01/12/2026 | Intégration des décisions D-040 (règles de calcul du règlement intérieur), D-041 (tarifs de base et coefficients) et D-042 (suppression des gardes). Sections 3.3, 3.5, 3.6, 3.7, 7, 9 et 11 mises à jour. |
 | 1.24 | 06/12/2026 | Intégration des décisions D-044 (fin payée, découpage sur la plage payée, arrondi des interventions au centième d'heure puis au centime par code), D-045 (déduction des interventions par leur plage payée ; exemple de référence ramené à 3,00 h) et D-046 (durées d'astreinte en centièmes d'heure). Sections 3.4, 3.5 et 9 mises à jour. |
 | 1.25 | 08/12/2026 | Intégration de la décision D-048 : environnements local, recette et production ; Cloudflare ; déploiement continu par GitHub Actions après les contrôles. Sections 6, 6.3, 10 et 11 mises à jour. |
+| 1.26 | 08/12/2026 | Intégration des décisions D-050 (verrou de « est une intervention » et du code de tarif dès qu'une activité utilise la nature) et D-051 (natures à taux fixe au centième d'heure). Sections 3.3 et 3.5 mises à jour. Intégration de la décision D-052 (filtre de chemins du workflow de recette ; une seule branche et une seule fusion par instruction) : sections 12.2 et 12.3 mises à jour ; sections 6.3 et 9 mises en cohérence avec D-051 et D-052. |

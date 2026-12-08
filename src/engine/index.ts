@@ -12,7 +12,7 @@ import {
 } from './astreintes'
 import { union } from './intervalles'
 import type { Plage } from './intervalles'
-import { calculerMontant, centiemesDHeure, montantDesCentiemes } from './remuneration'
+import { centiemesDHeure, montantDesCentiemes } from './remuneration'
 import { resoudreTarifs } from './taux'
 import { minutesIntervention, plagePayeeIntervention } from './tranches'
 import type {
@@ -65,9 +65,8 @@ export {
   plagePayeeIntervention,
 } from './tranches'
 export type { CodeTarifIntervention, MinutesIntervention, Tranche } from './tranches'
-export { calculerMontant, centiemesDHeure, montantDesCentiemes } from './remuneration'
+export { centiemesDHeure, montantDesCentiemes } from './remuneration'
 export { CODES_TARIF, ajouterParCodeTarif } from './codes-tarif'
-export type { Montant, TermeMontant } from './remuneration'
 
 // Périodes de Paris et regroupements des restitutions (J3, D-033 à D-035).
 export * from './periodes'
@@ -150,7 +149,8 @@ function minutesParCode(
       // découpée en tranches A, B, C (src/engine/tranches.ts).
       return minutesIntervention(plage)
     case 'taux_fixe':
-      // Autre nature : durée réelle × tarif de base × coefficient de son code.
+      // Autre nature : durée réelle × tarif de base × coefficient de son code,
+      // la durée étant arrondie au centième d'heure pour le montant (D-051).
       // Sans code de tarif : aucun détail, « taux manquant » (D-040).
       return nature.codeTarif === null
         ? []
@@ -159,13 +159,24 @@ function minutesParCode(
 }
 
 /**
- * Montant de chaque code d'une activité « ok », en centimes, selon son mode
- * de calcul (src/engine/remuneration.ts) :
- * - intervention (D-044) : minutes payées du code → centièmes d'heure
- *   arrondis → montant du code arrondi au centime ;
- * - astreinte (D-046) : durée nette en centièmes → montant arrondi au centime ;
- * - taux fixe (D-040, D-043) : minutes exactes, arrondi unique.
- * Renvoie aussi les centièmes de chaque code (null pour le taux fixe).
+ * Centièmes d'heure payés d'un code, base de son montant (D-044, D-046,
+ * D-051) : minutes payées du code arrondies au centième d'heure pour une
+ * intervention ou une nature à taux fixe ; durée nette en centièmes pour une
+ * astreinte (null si elle n'est pas connue).
+ */
+function centiemesDuCode(
+  mode: ModeCalcul,
+  detail: MinutesCode,
+  centiemes: CentiemesAstreinte | null,
+): number | null {
+  return mode === 'astreinte' ? (centiemes?.nette ?? null) : centiemesDHeure(detail.minutesPayees)
+}
+
+/**
+ * Montant de chaque code d'une activité « ok », en centimes : centièmes
+ * payés du code × tarif de base × coefficient du code, arrondi au centime le
+ * plus proche, demi vers le haut (src/engine/remuneration.ts). Même règle
+ * pour les trois modes de calcul (D-044, D-046, D-051).
  */
 function montantsParCode(
   mode: ModeCalcul,
@@ -173,29 +184,12 @@ function montantsParCode(
   centiemes: CentiemesAstreinte | null,
   centimesParHeure: number,
   coefficients: ReadonlyMap<CodeTarif, number | null>,
-): { centiemes: number | null; montantCentimes: number }[] {
-  const coefficient = (code: CodeTarif) => coefficients.get(code) ?? 0
-  switch (mode) {
-    case 'intervention':
-      return minutes.map(({ code, minutesPayees }) => {
-        const c = centiemesDHeure(minutesPayees)
-        return { centiemes: c, montantCentimes: montantDesCentiemes(c, centimesParHeure, coefficient(code)) }
-      })
-    case 'astreinte': {
-      const nette = centiemes?.nette ?? 0
-      return minutes.map(({ code }) => ({
-        centiemes: nette,
-        montantCentimes: montantDesCentiemes(nette, centimesParHeure, coefficient(code)),
-      }))
-    }
-    case 'taux_fixe': {
-      const montant = calculerMontant(
-        minutes.map(({ code, minutesPayees }) => ({ code, minutesPayees, dixMilliemes: coefficient(code) })),
-        centimesParHeure,
-      )
-      return montant.parts.map(({ montantCentimes }) => ({ centiemes: null, montantCentimes }))
-    }
-  }
+): { centiemes: number; montantCentimes: number }[] {
+  return minutes.map((detail) => {
+    const c = centiemesDuCode(mode, detail, centiemes) ?? 0
+    const coefficient = coefficients.get(detail.code) ?? 0
+    return { centiemes: c, montantCentimes: montantDesCentiemes(c, centimesParHeure, coefficient) }
+  })
 }
 
 /**
@@ -216,7 +210,7 @@ function montantsParCode(
  * - montant selon le mode de calcul de la nature (D-040, D-041) :
  *   intervention (plage payée découpée en tranches, arrondi au centième
  *   d'heure puis au centime par code, D-044), astreinte (durée nette en
- *   centièmes, D-046) ou taux fixe (arrondi unique, D-043) ;
+ *   centièmes, D-046) ou taux fixe (durée réelle en centièmes, D-051) ;
  * - tarif de base et coefficients en vigueur à la date de début, pour le
  *   grade de l'utilisateur à cette date (D-021, D-040) ;
  * - « taux manquant » (D-040) : aucun grade, aucun tarif de base, aucun
@@ -322,16 +316,11 @@ export function calculerActivitesDetaillees(
       statut = 'taux_manquant'
     }
 
-    // Centièmes de chaque code, connus même sans tarif (affichage du détail).
-    const centiemesDuCode = (detail: MinutesCode): number | null => {
-      if (modeCalcul === 'intervention') return centiemesDHeure(detail.minutesPayees)
-      if (modeCalcul === 'astreinte') return centiemes?.nette ?? null
-      return null
-    }
     let montantCentimes: number | null = null
     let detailTarifs: DetailTarif[] = minutes.map((detail) => ({
       ...detail,
-      centiemes: centiemesDuCode(detail),
+      // Centièmes de chaque code, connus même sans tarif (affichage du détail).
+      centiemes: centiemesDuCode(modeCalcul, detail, centiemes),
       montantCentimes: null,
     }))
     if (statut === 'ok' && centimesParHeure !== null) {
@@ -342,7 +331,7 @@ export function calculerActivitesDetaillees(
         centimesParHeure,
         resolus.coefficients,
       )
-      // Montant de l'activité = somme des montants de ses codes (D-044).
+      // Montant de l'activité = somme des montants de ses codes (D-044, D-051).
       montantCentimes = montants.reduce((total, { montantCentimes: m }) => total + m, 0)
       detailTarifs = minutes.map((detail, index) => ({ ...detail, ...montants[index] }))
     }

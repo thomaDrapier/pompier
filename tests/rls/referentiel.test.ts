@@ -2,7 +2,8 @@
 // (D-023, D-024, D-026, D-028), tarifs de base et coefficients positifs ou
 // nuls (D-027, D-041), codes de tarif (D-041), suppression d'un élément déjà
 // utilisé (D-018), verrou de « est une astreinte » et fonction
-// nature_utilisee() (D-022), droits de l'administrateur et isolation de
+// nature_utilisee() (D-022), verrou de « est une intervention » et du code
+// de tarif (D-050), droits de l'administrateur et isolation de
 // l'historique de grades et des profils.
 //
 // Toutes les vérifications passent par l'API Supabase avec la clé PUBLIQUE et
@@ -22,6 +23,7 @@ import {
   ErreurAstreinteVerrouillee,
   ErreurDejaServi,
   ErreurDoublon,
+  ErreurModeCalculVerrouille,
   ErreurCodeTarifInterdit,
   ErreurCodeTarifInvalide,
   ErreurValeurNegative,
@@ -41,6 +43,7 @@ const VIOLATION_UNICITE = '23505'
 const VIOLATION_CHECK = '23514'
 const VIOLATION_CLE_ETRANGERE = '23503'
 const VERROU_ASTREINTE = 'SPV01'
+const VERROU_MODE_CALCUL = 'SPV02'
 
 let base: pg.Client
 let a: CompteTest
@@ -53,6 +56,7 @@ let gradeUtilise: string // utilisé seulement par l'historique de grades de B
 let gradeTaux: string // utilisé seulement par un tarif de base
 let natureUtiliseeParB: string // utilisée seulement par une activité de B
 let natureLibre: string // utilisée par rien
+let natureTauxFixeUtiliseeParB: string // code de tarif D, utilisée seulement par une activité de B
 let tarifExistant: string
 const gradesCrees: string[] = []
 const naturesCreees: string[] = []
@@ -74,11 +78,11 @@ async function insererGrade(libelle: string): Promise<string> {
   return r.rows[0].id
 }
 
-async function insererNature(code: string, libelle: string): Promise<string> {
+async function insererNature(code: string, libelle: string, codeTarif: string | null = null): Promise<string> {
   const r = await base.query<{ id: string }>(
-    `insert into public.activity_types (code, libelle, est_astreinte, ordre)
-     values ($1, $2, false, 9999) returning id`,
-    [code, libelle],
+    `insert into public.activity_types (code, libelle, est_astreinte, ordre, code_tarif)
+     values ($1, $2, false, 9999, $3) returning id`,
+    [code, libelle, codeTarif],
   )
   naturesCreees.push(r.rows[0].id)
   return r.rows[0].id
@@ -95,6 +99,7 @@ beforeAll(async () => {
   gradeTaux = await insererGrade(`REF Taux ${s}`)
   natureUtiliseeParB = await insererNature(`REF-B-${s}`, `REF Utilisee ${s}`)
   natureLibre = await insererNature(`REF-L-${s}`, `REF Libre ${s}`)
+  natureTauxFixeUtiliseeParB = await insererNature(`REF-TFB-${s}`, `REF Taux fixe B ${s}`, 'D')
 
   const tarif = await base.query<{ id: string }>(
     `insert into public.grade_base_rates (grade_id, montant_horaire, date_effet)
@@ -116,6 +121,12 @@ beforeAll(async () => {
     fin: '2026-02-01T09:00:00+01:00',
   })
   if (activite.error) throw new Error(`Préparation : ${activite.error.message}`)
+  const activiteTauxFixe = await b.client.from('activities').insert({
+    activity_type_id: natureTauxFixeUtiliseeParB,
+    debut: '2026-02-02T08:00:00+01:00',
+    fin: '2026-02-02T09:00:00+01:00',
+  })
+  if (activiteTauxFixe.error) throw new Error(`Préparation : ${activiteTauxFixe.error.message}`)
 })
 
 afterAll(async () => {
@@ -687,26 +698,6 @@ describe('9. Indicateur « est une intervention » (D-032)', () => {
     expect(await lireEnBase('activity_types', 'est_intervention', natureLibre)).toBe(false)
   })
 
-  it('l’administrateur le modifie à tout moment, même pour une nature utilisée par un autre utilisateur', async () => {
-    const coche = await admin.client
-      .from('activity_types')
-      .update({ est_intervention: true })
-      .eq('id', natureUtiliseeParB)
-      .select('est_intervention')
-      .single()
-    expect(coche.error).toBeNull()
-    expect(coche.data?.est_intervention).toBe(true)
-
-    const decoche = await admin.client
-      .from('activity_types')
-      .update({ est_intervention: false })
-      .eq('id', natureUtiliseeParB)
-      .select('est_intervention')
-      .single()
-    expect(decoche.error).toBeNull()
-    expect(decoche.data?.est_intervention).toBe(false)
-  })
-
   it('une nature est créée sans être une intervention par défaut', async () => {
     const { data, error } = await admin.client
       .from('activity_types')
@@ -776,5 +767,128 @@ describe('10. Code de tarif des natures (D-041)', () => {
     expect(error).toBeNull()
     expect(data).toEqual([])
     expect(await lireEnBase('activity_types', 'code_tarif', natureLibre)).toBeNull()
+  })
+})
+
+describe('11. Verrou de « est une intervention » et du code de tarif (D-050)', () => {
+  it('« est une intervention » : changement refusé si la nature est utilisée, même par un autre utilisateur seulement', async () => {
+    // L'administrateur ne voit pas les activités de B (RLS)…
+    const visibles = await admin.client.from('activities').select('id')
+    expect(visibles.data).toEqual([])
+
+    // … mais le verrou les voit.
+    const { error } = await admin.client
+      .from('activity_types')
+      .update({ est_intervention: true })
+      .eq('id', natureUtiliseeParB)
+
+    expect(error?.code).toBe(VERROU_MODE_CALCUL)
+    expect(error?.message).toBe('mode_calcul_verrouille')
+    // Aucune autre donnée n'est révélée.
+    expect(error?.details ?? null).toBeNull()
+    expect(error?.hint ?? null).toBeNull()
+    expect(traduireErreur(error!)).toBeInstanceOf(ErreurModeCalculVerrouille)
+    expect(await lireEnBase('activity_types', 'est_intervention', natureUtiliseeParB)).toBe(false)
+  })
+
+  it('code de tarif : ajout, changement et retrait refusés si la nature est utilisée par un autre utilisateur', async () => {
+    const ajout = await admin.client
+      .from('activity_types')
+      .update({ code_tarif: 'A' })
+      .eq('id', natureUtiliseeParB)
+    const changement = await admin.client
+      .from('activity_types')
+      .update({ code_tarif: 'B' })
+      .eq('id', natureTauxFixeUtiliseeParB)
+    const retrait = await admin.client
+      .from('activity_types')
+      .update({ code_tarif: null })
+      .eq('id', natureTauxFixeUtiliseeParB)
+
+    for (const { error } of [ajout, changement, retrait]) {
+      expect(error?.code).toBe(VERROU_MODE_CALCUL)
+      expect(error?.message).toBe('mode_calcul_verrouille')
+      expect(error?.details ?? null).toBeNull()
+      expect(traduireErreur(error!)).toBeInstanceOf(ErreurModeCalculVerrouille)
+    }
+    expect(await lireEnBase('activity_types', 'code_tarif', natureUtiliseeParB)).toBeNull()
+    expect(await lireEnBase('activity_types', 'code_tarif', natureTauxFixeUtiliseeParB)).toBe('D')
+  })
+
+  it('libellé, code et ordre restent modifiables sur une nature utilisée', async () => {
+    const { data, error } = await admin.client
+      .from('activity_types')
+      .update({ libelle: `REF Taux fixe B bis ${s}`, code: `REF-TFB2-${s}`, ordre: 9992 })
+      .eq('id', natureTauxFixeUtiliseeParB)
+      .select('libelle, code, ordre, code_tarif')
+      .single()
+
+    expect(error).toBeNull()
+    expect(data).toEqual({
+      libelle: `REF Taux fixe B bis ${s}`,
+      code: `REF-TFB2-${s}`,
+      ordre: 9992,
+      code_tarif: 'D',
+    })
+  })
+
+  it('renvoyer les mêmes valeurs (comme le fait le formulaire) est accepté', async () => {
+    const intervention = await admin.client
+      .from('activity_types')
+      .update({ est_intervention: false, code_tarif: null, ordre: 9993 })
+      .eq('id', natureUtiliseeParB)
+    const tauxFixe = await admin.client
+      .from('activity_types')
+      .update({ est_intervention: false, code_tarif: 'D', ordre: 9994 })
+      .eq('id', natureTauxFixeUtiliseeParB)
+
+    expect(intervention.error).toBeNull()
+    expect(tauxFixe.error).toBeNull()
+  })
+
+  it('changements acceptés si aucune activité n’utilise la nature', async () => {
+    const coche = await admin.client
+      .from('activity_types')
+      .update({ est_intervention: true })
+      .eq('id', natureLibre)
+      .select('est_intervention')
+      .single()
+    expect(coche.error).toBeNull()
+    expect(coche.data?.est_intervention).toBe(true)
+
+    const decoche = await admin.client
+      .from('activity_types')
+      .update({ est_intervention: false })
+      .eq('id', natureLibre)
+      .select('est_intervention')
+      .single()
+    expect(decoche.error).toBeNull()
+    expect(decoche.data?.est_intervention).toBe(false)
+
+    const code = await admin.client
+      .from('activity_types')
+      .update({ code_tarif: 'C' })
+      .eq('id', natureLibre)
+      .select('code_tarif')
+      .single()
+    expect(code.error).toBeNull()
+    expect(code.data?.code_tarif).toBe('C')
+
+    const sansCode = await admin.client
+      .from('activity_types')
+      .update({ code_tarif: null })
+      .eq('id', natureLibre)
+      .select('code_tarif')
+      .single()
+    expect(sansCode.error).toBeNull()
+    expect(sansCode.data?.code_tarif).toBeNull()
+  })
+
+  it('la fonction du verrou n’est exécutable ni par anon ni par authenticated', async () => {
+    const r = await base.query<{ anon: boolean; connecte: boolean }>(
+      `select has_function_privilege('anon', 'public.verrouiller_mode_calcul()', 'execute') as anon,
+              has_function_privilege('authenticated', 'public.verrouiller_mode_calcul()', 'execute') as connecte`,
+    )
+    expect(r.rows[0]).toEqual({ anon: false, connecte: false })
   })
 })

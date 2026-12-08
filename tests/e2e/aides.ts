@@ -52,25 +52,53 @@ export async function nettoyerReferentiel(suffixe: string): Promise<void> {
 // Boîte mail de test de Supabase local (reçoit les e-mails de réinitialisation).
 const URL_MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324'
 
+/**
+ * Une lecture de Mailpit : le lien de réinitialisation le plus récent envoyé à
+ * cette adresse, ou undefined s'il n'est pas (encore) lisible.
+ *
+ * Toute erreur (réponse non 2xx ou non JSON, connexion interrompue, message pas
+ * encore enregistré) est traitée comme « pas encore » : expect.poll ne relance
+ * PAS une fonction qui lève une erreur, il échoue aussitôt : cause la plus
+ * probable de l'échec occasionnel de « réinitialisation complète » sous charge.
+ */
+async function lireLienDeReinitialisation(email: string): Promise<string | undefined> {
+  try {
+    const recherche = await fetch(
+      `${URL_MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`,
+    )
+    if (!recherche.ok) return undefined
+    const { messages } = (await recherche.json()) as {
+      messages?: { ID: string; To?: { Address: string }[] }[]
+    }
+    // Seuls les messages adressés exactement à ce compte (adresse unique par test).
+    const pourCeCompte = (messages ?? []).filter((m) =>
+      (m.To ?? []).some((d) => d.Address.toLowerCase() === email.toLowerCase()),
+    )
+    if (pourCeCompte.length === 0) return undefined
+    // Mailpit renvoie les messages du plus récent au plus ancien.
+    const detail = await fetch(`${URL_MAILPIT}/api/v1/message/${pourCeCompte[0].ID}`)
+    if (!detail.ok) return undefined
+    const { Text } = (await detail.json()) as { Text?: string }
+    const lien = /https?:\/\/\S*\/auth\/v1\/verify\?\S+/.exec(Text ?? '')?.[0]
+    return lien?.replace(/[)>\].,]+$/, '')
+  } catch {
+    return undefined
+  }
+}
+
 /** Lit dans Mailpit le lien de réinitialisation envoyé à une adresse (attente de 20 s au plus). */
 export async function lienDeReinitialisation(email: string): Promise<string> {
-  const recherche = `${URL_MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`
   let lien: string | undefined
   await expect
     .poll(
       async () => {
-        const reponse = await fetch(recherche)
-        const { messages } = (await reponse.json()) as { messages: { ID: string }[] }
-        if (messages.length === 0) return false
-        const detail = await fetch(`${URL_MAILPIT}/api/v1/message/${messages[0].ID}`)
-        const { Text } = (await detail.json()) as { Text: string }
-        lien = /https?:\/\/\S*\/auth\/v1\/verify\?\S+/.exec(Text)?.[0]
-        return lien !== undefined
+        lien = await lireLienDeReinitialisation(email)
+        return lien !== undefined && lien.includes('type=recovery')
       },
       { message: 'e-mail de réinitialisation attendu dans Mailpit', timeout: 20_000 },
     )
     .toBe(true)
-  return (lien as string).replace(/[)>\].,]+$/, '')
+  return lien as string
 }
 
 /** Date du jour à Paris, au format AAAA-MM-JJ (valeur d'un champ date). */

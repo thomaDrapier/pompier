@@ -5,7 +5,12 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { verifierConfiguration, verifierWorkflow } from './verifier-workflow.ts'
+import {
+  declenchePush,
+  motifVersRegExp,
+  verifierConfiguration,
+  verifierWorkflow,
+} from './verifier-workflow.ts'
 
 // Fins de ligne ramenées à LF (le dépôt peut être extrait en CRLF sous Windows).
 const lire = (chemin: string) =>
@@ -20,6 +25,60 @@ describe('workflow de recette (.github/workflows/recette.yml)', () => {
   it('applique les migrations au projet de recette sans le seed', () => {
     expect(WORKFLOW).toMatch(/supabase db push --remote/)
     expect(WORKFLOW).toMatch(/wrangler deploy/)
+  })
+})
+
+// D-052 : la documentation seule ne relance ni les contrôles ni la publication.
+describe('déclenchement du workflow de recette (D-052)', () => {
+  const declenche = (...fichiers: string[]) => declenchePush(WORKFLOW, 'main', fichiers)
+
+  it.each([
+    ['docs/decisions.md'],
+    ['docs/architecture-recette.html'],
+    ['docs/archives/cahier_des_charges_v1.0.pdf'],
+    ['CLAUDE.md'],
+    ['README.md'],
+    ['tests/e2e/NOTES.md'],
+  ])('documentation seule (%s) : pas de déclenchement', (fichier) => {
+    expect(declenche(fichier)).toBe(false)
+  })
+
+  it('plusieurs fichiers de documentation ensemble : pas de déclenchement', () => {
+    expect(declenche('docs/decisions.md', 'docs/cahier_des_charges.md', 'docs/avancement.md', 'CLAUDE.md')).toBe(
+      false,
+    )
+  })
+
+  it.each([
+    ['src/engine/index.ts'],
+    ['tests/rls/referentiel.test.ts'],
+    ['supabase/migrations/20261208120000_verrou_mode_calcul.sql'],
+    ['supabase/config.toml'],
+    ['.github/workflows/recette.yml'],
+    ['package.json'],
+    ['wrangler.jsonc'],
+    ['public/_headers'],
+    ['index.html'],
+  ])('code, migration, configuration ou workflow (%s) : déclenchement', (fichier) => {
+    expect(declenche(fichier)).toBe(true)
+  })
+
+  it('documentation et code ensemble : déclenchement', () => {
+    expect(declenche('docs/decisions.md', 'CLAUDE.md', 'src/engine/index.ts')).toBe(true)
+  })
+
+  it('une autre branche ne déclenche rien', () => {
+    expect(declenchePush(WORKFLOW, 'feat/j3-8-verrou-arrondi', ['src/engine/index.ts'])).toBe(false)
+  })
+})
+
+describe('motifs de filtre (règles de GitHub)', () => {
+  it('« ** » couvre les sous-dossiers, « * » s’arrête à « / »', () => {
+    expect(motifVersRegExp('docs/**').test('docs/a/b.md')).toBe(true)
+    expect(motifVersRegExp('**.md').test('a/b/c.md')).toBe(true)
+    expect(motifVersRegExp('*.md').test('a/b.md')).toBe(false)
+    expect(motifVersRegExp('*.md').test('README.md')).toBe(true)
+    expect(motifVersRegExp('docs/**').test('docsx/a.md')).toBe(false)
   })
 })
 
@@ -89,6 +148,18 @@ describe('verifierWorkflow détecte', () => {
     const modifie = base.replace('    needs: controles\n', '')
     expect(modifie).not.toBe(base)
     expect(verifierWorkflow(modifie).join()).toMatch(/dépendre/)
+  })
+
+  it('un lancement manuel retiré', () => {
+    const modifie = base.replace(/^ {2}workflow_dispatch:\n/m, '')
+    expect(modifie).not.toBe(base)
+    expect(verifierWorkflow(modifie).join()).toMatch(/workflow_dispatch/)
+  })
+
+  it('un filtre qui écarterait aussi le code (sinon le test de déclenchement ne prouve rien)', () => {
+    const modifie = base.replace("      - '**.md'\n", "      - '**.md'\n      - 'src/**'\n")
+    expect(modifie).not.toBe(base)
+    expect(declenchePush(modifie, 'main', ['src/engine/index.ts'])).toBe(false)
   })
 
   it('un identifiant de compte Cloudflare dans wrangler.jsonc', () => {

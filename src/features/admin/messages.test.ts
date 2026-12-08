@@ -5,6 +5,7 @@ import {
   ErreurDejaServi,
   ErreurDonnees,
   ErreurDoublon,
+  ErreurModeCalculVerrouille,
   ErreurCodeTarifInterdit,
   ErreurCodeTarifInvalide,
   ErreurValeurNegative,
@@ -31,6 +32,10 @@ describe('messageErreur', () => {
 
   it('verrou de « est une astreinte » : explication de D-022', () => {
     expect(messageErreur(new ErreurAstreinteVerrouillee())).toBe(MESSAGES.astreinteVerrouillee)
+  })
+
+  it('verrou du mode de calcul : même explication (D-050)', () => {
+    expect(messageErreur(new ErreurModeCalculVerrouille())).toBe(MESSAGES.astreinteVerrouillee)
   })
 
   it('valeur négative et code de tarif refusés par la base (D-041)', () => {

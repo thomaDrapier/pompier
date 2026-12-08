@@ -6,6 +6,7 @@ import {
   ErreurAstreinteEtIntervention,
   ErreurAstreinteVerrouillee,
   ErreurDejaServi,
+  ErreurModeCalculVerrouille,
   ErreurDoublon,
   ErreurCodeTarifInterdit,
   ErreurCodeTarifInvalide,
@@ -23,7 +24,10 @@ export const MESSAGES = {
   natureModifiee: 'Nature modifiée',
   natureSupprimee: 'Nature supprimée',
   natureDejaServi: 'Cette nature a déjà servi : archivez-la plutôt.',
-  /** D-022 : explication de la case « Est une astreinte » grisée. */
+  /**
+   * D-022 et D-050 : explication des cases « Est une astreinte » et « Est une
+   * intervention » grisées, une fois la nature utilisée.
+   */
   astreinteVerrouillee:
     'Cette nature a déjà été utilisée. Pour changer ce comportement, créez une nouvelle nature et archivez celle-ci.',
   /** D-032 : explication de l'exclusion des deux cases, et message du refus de la base. */
@@ -60,7 +64,9 @@ export function messageErreur(erreur: unknown, objet?: ObjetSuppression): string
   if (erreur instanceof ErreurDejaServi) {
     return objet === 'nature' ? MESSAGES.natureDejaServi : MESSAGES.gradeDejaServi
   }
-  if (erreur instanceof ErreurAstreinteVerrouillee) return MESSAGES.astreinteVerrouillee
+  if (erreur instanceof ErreurAstreinteVerrouillee || erreur instanceof ErreurModeCalculVerrouille) {
+    return MESSAGES.astreinteVerrouillee
+  }
   if (erreur instanceof ErreurAstreinteEtIntervention) return MESSAGES.astreinteEtIntervention
   if (
     erreur instanceof ErreurDoublon ||

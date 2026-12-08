@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { LigneNature } from '@/data/conversions'
-import { ErreurAstreinteVerrouillee } from '@/data/erreurs'
+import { ErreurAstreinteVerrouillee, ErreurModeCalculVerrouille } from '@/data/erreurs'
 import type { SaisieNature } from '@/data/requetes-referentiel'
 import {
   BoutonsFormulaire,
@@ -27,17 +27,23 @@ import {
 import { useEnLigne } from '@/hooks/useEnLigne'
 
 /**
- * Case « Est une astreinte » (D-022) :
- * - libre : modifiable (création, ou nature qu'aucune activité n'utilise) ;
- * - verification : on demande à la base si la nature a servi, case grisée ;
- * - verrouillee : la nature a servi, case grisée avec l'explication.
+ * Cases « Est une astreinte » (D-022) et « Est une intervention » (D-050) :
+ * - libre : modifiables (création, ou nature qu'aucune activité n'utilise) ;
+ * - verification : on demande à la base si la nature a servi, cases grisées ;
+ * - verrouillee : la nature a servi, cases grisées avec l'explication.
  */
-type EtatAstreinte = 'libre' | 'verification' | 'verrouillee'
+type EtatVerrou = 'libre' | 'verification' | 'verrouillee'
+
+/** Refus de la base pour l'un des deux verrous (D-022, D-050). */
+function estErreurVerrou(e: unknown): boolean {
+  return e instanceof ErreurAstreinteVerrouillee || e instanceof ErreurModeCalculVerrouille
+}
 
 // Administration › Natures — /admin/natures (spécifications 6.3).
-// Mêmes principes que les grades ; en plus, la case « Est une astreinte »
-// n'est modifiable que si aucune activité, de quelque utilisateur que ce
-// soit, n'utilise la nature (nature_utilisee, D-022).
+// Mêmes principes que les grades ; en plus, les cases « Est une astreinte »
+// (D-022) et « Est une intervention » (D-050) ne sont modifiables que si
+// aucune activité, de quelque utilisateur que ce soit, n'utilise la nature
+// (nature_utilisee). La base applique les mêmes verrous.
 export function NaturesScreen() {
   const natures = useNatures()
   const creer = useCreerNature()
@@ -100,7 +106,7 @@ export function NaturesScreen() {
         <FormulaireNature
           titre="Nouvelle nature"
           initial={{ libelle: '', code: '', ordre: '', estAstreinte: false, estIntervention: false }}
-          etatAstreinte="libre"
+          etatVerrou="libre"
           onEnregistrer={ajouter}
           onAnnuler={() => setAjout(false)}
         />
@@ -201,8 +207,9 @@ export function NaturesScreen() {
 
 /**
  * Modification d'une nature : demande d'abord à la base si la nature a servi,
- * pour griser la case « Est une astreinte » (D-022). La réponse est relue à
- * chaque ouverture du formulaire ; pendant la lecture, la case est grisée.
+ * pour griser les cases « Est une astreinte » (D-022) et « Est une
+ * intervention » (D-050). La réponse est relue à chaque ouverture du
+ * formulaire ; pendant la lecture, les cases sont grisées.
  */
 function ModificationNature({
   nature,
@@ -216,7 +223,7 @@ function ModificationNature({
   const modifier = useModifierNature()
   const utilisee = useNatureUtilisee(nature.id)
 
-  const etatAstreinte: EtatAstreinte =
+  const etatVerrou: EtatVerrou =
     utilisee.data === true ? 'verrouillee' : utilisee.data === false && !utilisee.isFetching ? 'libre' : 'verification'
 
   async function enregistrer(saisie: SaisieNature) {
@@ -224,8 +231,8 @@ function ModificationNature({
       await modifier.mutateAsync({ id: nature.id, saisie })
     } catch (e) {
       // La nature a servi entre l'ouverture du formulaire et l'enregistrement :
-      // la case se grise (relecture) et l'explication s'affiche.
-      if (e instanceof ErreurAstreinteVerrouillee) void utilisee.refetch()
+      // les cases se grisent (relecture) et l'explication s'affiche.
+      if (estErreurVerrou(e)) void utilisee.refetch()
       throw e
     }
     onTerminee()
@@ -241,7 +248,7 @@ function ModificationNature({
         estAstreinte: nature.est_astreinte,
         estIntervention: nature.est_intervention,
       }}
-      etatAstreinte={etatAstreinte}
+      etatVerrou={etatVerrou}
       onEnregistrer={enregistrer}
       onAnnuler={onAnnuler}
     />
@@ -251,13 +258,13 @@ function ModificationNature({
 function FormulaireNature({
   titre,
   initial,
-  etatAstreinte,
+  etatVerrou,
   onEnregistrer,
   onAnnuler,
 }: {
   titre: string
   initial: ChampsNature
-  etatAstreinte: EtatAstreinte
+  etatVerrou: EtatVerrou
   onEnregistrer: (saisie: SaisieNature) => Promise<void>
   onAnnuler: () => void
 }) {
@@ -269,13 +276,14 @@ function FormulaireNature({
   const [erreur, setErreur] = useState<string | null>(null)
   const [occupe, setOccupe] = useState(false)
 
-  // Case grisée : la valeur d'origine est conservée, quoi qu'on ait coché.
-  const caseLibre = etatAstreinte === 'libre'
-  const estAstreinte = caseLibre ? champs.estAstreinte : initial.estAstreinte
-  const estIntervention = champs.estIntervention
-  // D-032 : les deux cases s'excluent ; cocher l'une grise l'autre.
-  const astreinteExclue = estIntervention && !estAstreinte
-  const interventionExclue = estAstreinte
+  // Cases grisées : la valeur d'origine est conservée, quoi qu'on ait coché.
+  const casesLibres = etatVerrou === 'libre'
+  const estAstreinte = casesLibres ? champs.estAstreinte : initial.estAstreinte
+  const estIntervention = casesLibres ? champs.estIntervention : initial.estIntervention
+  // D-032 : les deux cases s'excluent ; cocher l'une grise l'autre. Sans
+  // objet quand le verrou grise déjà les deux.
+  const astreinteExclue = casesLibres && estIntervention && !estAstreinte
+  const interventionExclue = casesLibres && estAstreinte
   const idCaseIntervention = useId()
   const idExclusion = useId()
 
@@ -293,9 +301,9 @@ function FormulaireNature({
     try {
       await onEnregistrer(lecture.saisie)
     } catch (e) {
-      // L'explication du verrou est déjà affichée sous la case une fois
-      // celle-ci grisée : elle n'est pas répétée en bas du formulaire.
-      setErreur(e instanceof ErreurAstreinteVerrouillee ? null : messageErreur(e))
+      // L'explication du verrou est déjà affichée sous les cases une fois
+      // celles-ci grisées : elle n'est pas répétée en bas du formulaire.
+      setErreur(estErreurVerrou(e) ? null : messageErreur(e))
       setOccupe(false)
     }
   }
@@ -329,9 +337,9 @@ function FormulaireNature({
             type="checkbox"
             className="size-4"
             checked={estAstreinte}
-            disabled={!caseLibre || astreinteExclue}
+            disabled={!casesLibres || astreinteExclue}
             aria-describedby={
-              etatAstreinte === 'verrouillee'
+              etatVerrou === 'verrouillee'
                 ? idExplication
                 : astreinteExclue
                   ? idExclusion
@@ -343,14 +351,9 @@ function FormulaireNature({
             Est une astreinte
           </label>
         </div>
-        {etatAstreinte === 'verrouillee' && (
-          <p id={idExplication} className="text-sm text-muted-foreground">
-            {MESSAGES.astreinteVerrouillee}
-          </p>
-        )}
       </div>
-      {/* « Est une intervention » : modifiable à tout moment, même pour une
-          nature déjà utilisée (D-032) ; seule l'exclusion la grise. */}
+      {/* « Est une intervention » : verrouillée comme « Est une astreinte »
+          dès qu'une activité utilise la nature (D-050). */}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <input
@@ -358,8 +361,14 @@ function FormulaireNature({
             type="checkbox"
             className="size-4"
             checked={estIntervention}
-            disabled={interventionExclue}
-            aria-describedby={interventionExclue ? idExclusion : undefined}
+            disabled={!casesLibres || interventionExclue}
+            aria-describedby={
+              etatVerrou === 'verrouillee'
+                ? idExplication
+                : interventionExclue
+                  ? idExclusion
+                  : undefined
+            }
             onChange={(e) => setChamps((c) => ({ ...c, estIntervention: e.target.checked }))}
           />
           <label htmlFor={idCaseIntervention} className="text-sm font-medium">
@@ -369,6 +378,11 @@ function FormulaireNature({
         {(astreinteExclue || interventionExclue) && (
           <p id={idExclusion} className="text-sm text-muted-foreground">
             {MESSAGES.astreinteEtIntervention}
+          </p>
+        )}
+        {etatVerrou === 'verrouillee' && (
+          <p id={idExplication} className="text-sm text-muted-foreground">
+            {MESSAGES.astreinteVerrouillee}
           </p>
         )}
       </div>

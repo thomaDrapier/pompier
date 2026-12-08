@@ -220,9 +220,31 @@ describe('autres natures (taux fixe) et taux manquant', () => {
       modeCalcul: 'taux_fixe',
       dureePayeeMin: 120,
       montantCentimes: 1500,
-      detailTarifs: [{ code: 'D', minutesReelles: 120, minutesPayees: 120, montantCentimes: 1500 }],
+      detailTarifs: [{ code: 'D', minutesReelles: 120, minutesPayees: 120, centiemes: 200, montantCentimes: 1500 }],
     })
     expect(dimanche.montantCentimes).toBe(1500)
+  })
+
+  // D-051 : durée réelle convertie en centièmes d'heure arrondis au plus
+  // proche, puis montant arrondi au centime (demi vers le haut).
+  it('taux fixe en centièmes (D-051) : 2 h 10 = 2,17 h × 10,00 € × 0,75 = 16,275 € → 16,28 €', () => {
+    const [resultat] = calculer([activite('manoeuvre', '2026-06-29 09:00', '2026-06-29 11:10')])
+    expect(resultat).toMatchObject({
+      modeCalcul: 'taux_fixe',
+      dureePayeeMin: 130,
+      montantCentimes: 1628,
+      detailTarifs: [{ code: 'D', minutesReelles: 130, minutesPayees: 130, centiemes: 217, montantCentimes: 1628 }],
+    })
+    // En minutes exactes avec arrondi unique, l'ancien calcul donnait 16,25 €.
+    expect(resultat.montantCentimes).not.toBe(1625)
+  })
+
+  it('taux fixe en centièmes (D-051) : 25 min = 0,42 h × 10,00 € × 0,75 = 3,15 €', () => {
+    const [resultat] = calculer([activite('manoeuvre', '2026-06-29 18:00', '2026-06-29 18:25')])
+    expect(resultat.detailTarifs).toEqual([
+      { code: 'D', minutesReelles: 25, minutesPayees: 25, centiemes: 42, montantCentimes: 315 },
+    ])
+    expect(resultat.montantCentimes).toBe(315)
   })
 
   it('nature à taux fixe sans code de tarif : « taux manquant », aucun détail', () => {
@@ -470,10 +492,17 @@ describe('état des indemnités du SDIS : astreintes (D-045, D-046)', () => {
       montant: 710,
       statut: 'ok',
     })
-    // Taux fixe inchangé : 120 min × 8,77 € × 0,75 = 13,155 € → 13,16 € (arrondi unique).
+    // Taux fixe (D-051) : 2,00 h × 8,77 € × 0,75 = 13,155 € → 13,16 €.
     expect(entretien).toMatchObject({ montantCentimes: 1316, centiemesAstreinte: null })
     expect(entretien.detailTarifs).toEqual([
-      { code: 'D', minutesReelles: 120, minutesPayees: 120, centiemes: null, montantCentimes: 1316 },
+      { code: 'D', minutesReelles: 120, minutesPayees: 120, centiemes: 200, montantCentimes: 1316 },
+    ])
+  })
+
+  it('taux fixe aux tarifs du SDIS (D-051) : 25 min = 0,42 h × 8,77 € × 0,75 = 2,762… € → 2,76 €', () => {
+    const [resultat] = calculer([activite('manoeuvre', '2026-10-19 18:00', '2026-10-19 18:25')], tarifsSdis)
+    expect(resultat.detailTarifs).toEqual([
+      { code: 'D', minutesReelles: 25, minutesPayees: 25, centiemes: 42, montantCentimes: 276 },
     ])
   })
 
