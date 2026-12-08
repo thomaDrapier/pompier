@@ -611,3 +611,19 @@
   - Inchangé : la ventilation des durées d'astreinte par période (D-033) reste calculée en minutes exactes pour les restitutions ; les natures à taux fixe gardent la durée réelle en minutes et un arrondi unique (points à réexaminer).
 - **Conséquences** : moteur (astreintes) et tests ; cahier des charges v1.24 (sections 3.4, 3.5, 9). Remplace l'arrondi unique en minutes exactes de D-040 et D-043 pour les astreintes.
 - **Statut** : intégrée au cahier des charges v1.24
+
+## D-048 — Environnement de recette et déploiement continu
+- **Date** : 08/12/2026
+- **Origine** : projet Claude
+- **Contexte** : le porteur veut utiliser la PWA sur son téléphone pendant les corrections, mise à jour automatiquement à chaque évolution de `main`. Point ouvert de la section 11 (test sur smartphone, HTTPS exigé) ; intégration continue en attente ; choix de l'hébergeur prévu au J4.
+- **Décision** :
+  - Trois environnements : local (poste de développement, seed et comptes fictifs) ; recette (projet Supabase en ligne `svp-recette-project`, données fictives saisies à la main, aucun seed) ; production (créée au J4, séparée de la recette).
+  - Hébergeur de l'interface : Cloudflare, en Workers avec fichiers statiques, mode application d'une seule page (toute adresse renvoie `index.html`).
+  - À chaque mise à jour de `main`, GitHub Actions : 1) exécute les contrôles de D-025 (lint, build, tests unitaires, tests RLS et de parcours contre un Supabase local lancé dans le job) ; 2) seulement s'ils réussissent, applique les migrations à la base de recette (`supabase db push`, jamais le seed) ; 3) compile l'interface avec l'adresse et la clé publique de la recette, puis la publie sur Cloudflare. Un échec arrête la chaîne : rien n'est publié.
+  - L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre les tests).
+  - Secrets et variables au niveau du dépôt GitHub ; la clé secrète (service_role) n'est jamais utilisée.
+  - Inscription publique désactivée en recette ; comptes de test créés par le porteur.
+  - Mise à jour sur le téléphone par le service worker existant (mode `autoUpdate`) ; `index.html` et le service worker ne sont jamais mis en cache durablement par l'hébergeur.
+  - Une page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
+- **Conséquences** : workflow GitHub Actions, configuration Cloudflare, en-têtes de cache, README et page d'architecture ; avance une partie du J4 (hébergeur, intégration continue) ; cahier des charges v1.25 (sections 6, 6.3, 10, 11 et 13).
+- **Statut** : intégrée au cahier des charges v1.25
