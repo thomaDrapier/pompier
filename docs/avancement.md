@@ -4,11 +4,10 @@
 
 ## État actuel (mis à jour le 08/12/2026)
 - **En cours** : aucune étape.
-- **Dernière étape terminée** : mise en place de la recette (D-048), premier déploiement réussi le 08/12/2026 (application en ligne : https://spv-recette.drapierthomas-ozanam.workers.dev) : workflow GitHub Actions `recette.yml` (contrôles puis déploiement), Worker Cloudflare `spv-recette`, en-têtes de cache, README « Environnement de recette », page `docs/architecture-recette.html`.
-- **Prochaine action** : réglages du porteur dans Supabase (Site URL et Redirect URLs = adresse Cloudflare, inscription publique désactivée, comptes de test, promotion administrateur par SQL, référentiel saisi à la main ; README « Environnement de recette »), puis test d'installation et d'utilisation sur téléphone ; ensuite, dans le projet Claude : corriger 6,11 € en 6,12 € dans la consigne de l'étape 3.7, valider D-047 (proposée par Claude Code), spécifications des écrans v1.4 (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
+- **Dernière étape terminée** : validation de D-043 et D-047 (08/12/2026). Étape précédente : mise en place de la recette (D-048), premier déploiement réussi le 08/12/2026 (application en ligne : https://spv-recette.drapierthomas-ozanam.workers.dev) : workflow GitHub Actions `recette.yml` (contrôles puis déploiement), Worker Cloudflare `spv-recette`, en-têtes de cache, README « Environnement de recette », page `docs/architecture-recette.html`.
+- **Prochaine action** : dans le projet Claude, verrou de « Est une intervention » et du code de tarif, arrondi des natures à taux fixe, mise à jour de `CLAUDE.md`, puis spécifications des écrans v1.4.
 - **En attente** :
-  - D-047 (choix techniques de l'étape 3.7) proposée au porteur, à consigner dans une branche docs/… après accord.
-  - Choix techniques à impact métier de l'étape 3.6, au statut « à valider » dans D-043 (répartition du montant entre les codes de tarif, effacement du code de tarif quand une nature devient astreinte ou intervention).
+  - Retirer le code de la répartition « au plus fort reste » (sans effet, D-047) à la prochaine étape de développement.
   - `CLAUDE.md` à mettre à jour : il cite encore `reference_rates` et la règle « taux (grade, nature) » ; à transmettre par le projet Claude.
   - « Est une intervention » reste modifiable à tout moment alors qu'il change désormais le mode de calcul (et donc les montants passés) : verrou à décider (comme D-022 ?), de même pour le code de tarif.
   - Écran Natures : pas encore de champ « code de tarif » ; une nature à taux fixe créée par l'écran est en « taux manquant » jusqu'aux spécifications v1.4.
@@ -19,11 +18,16 @@
   - Désactiver l'inscription publique en production (J4) : `enable_signup` est gardé actif en local, car les tests créent leurs comptes par signUp.
   - Intégration continue : mise en place avec la recette (D-048) ; D-049 (choix techniques de la recette) consignée par Claude Code.
   - Tests de parcours instables sous charge : « doublon exact » (activites.spec.ts) et « réinitialisation complète » (authentification.spec.ts) ont chacun échoué une fois dans la suite complète, et passent seuls ; en CI, Playwright refait jusqu'à 2 essais. À stabiliser.
-  - Docker Desktop (poste du porteur) ne démarrait plus : deux sockets périmés du 06/12 bloquaient le démarrage ; les dossiers `%LOCALAPPDATA%\Dockerun` et `%LOCALAPPDATA%\docker-secrets-engine` ont été renommés en `….ancien-20261208` (rien supprimé). Ils peuvent être effacés.
+  - Docker Desktop (poste du porteur) ne démarrait plus : deux sockets périmés du 06/12 bloquaient le démarrage ; les dossiers `%LOCALAPPDATA%\Docker\run` et `%LOCALAPPDATA%\docker-secrets-engine` ont été renommés en `….ancien-20261208` (rien supprimé). Ils peuvent être effacés.
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
-- **Branches ouvertes** : aucune (feat/recette-ci et docs/d049-recette fusionnées dans main le 08/12/2026).
+- **Branches ouvertes** : aucune (docs/d047-validation fusionnée dans main le 08/12/2026).
 
 ## Journal
+
+### 08/12/2026 — Validation de D-043 et D-047
+- **Fait** : D-047 consignée et validée ; D-043 validée (répartition entre codes sans objet ; effacement du code de tarif validé) ; correction 6,11 € → 6,12 € abandonnée (aucune modification).
+- **Branche** : docs/d047-validation
+- **Décisions liées** : D-041, D-043, D-044, D-047
 
 ### 08/12/2026 — Premier déploiement de la recette ; décision D-049
 - **Fait** : la fusion de feat/recette-ci a lancé le workflow « Recette » (exécution 48026947159), réussi du premier coup : job `controles` en 3 min 24 s (443 tests unitaires, 93 tests RLS, 102 tests de parcours, aucun nouvel essai), job `deploiement` en 41 s (lien avec le projet de recette, 5 migrations appliquées de `…_init_schema.sql` à `…_tarifs_reglement.sql`, 18 fichiers publiés sur le Worker `spv-recette`). Adresse de l'application : https://spv-recette.drapierthomas-ozanam.workers.dev. Vérifié en ligne : écran de connexion affiché, service worker actif, manifeste et 4 icônes, aucune erreur dans la console ; `Cache-Control: no-cache` sur `/`, `/activites` (renvoi vers index.html), `sw.js`, `registerSW.js` et le manifeste ; `public, max-age=31536000, immutable` sur `assets/`. Base de recette vide (aucun seed) : le référentiel et les comptes restent à créer par le porteur. D-049 (choix techniques de la recette, origine Claude Code) consignée.
