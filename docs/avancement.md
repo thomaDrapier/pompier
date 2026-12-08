@@ -4,8 +4,8 @@
 
 ## État actuel (mis à jour le 08/12/2026)
 - **En cours** : aucune étape.
-- **Dernière étape terminée** : D-048 — environnement de recette et déploiement continu consignée (cahier des charges v1.25).
-- **Prochaine action** : mise en place de la recette (consigne feat/recette-ci) ; puis, dans le projet Claude, les points déjà listés : corriger 6,11 € en 6,12 € dans la consigne de l'étape 3.7, valider D-047 (proposée par Claude Code), spécifications des écrans v1.4 (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
+- **Dernière étape terminée** : mise en place de la recette (D-048) : workflow GitHub Actions `recette.yml` (contrôles puis déploiement), Worker Cloudflare `spv-recette`, en-têtes de cache, README « Environnement de recette », page `docs/architecture-recette.html`.
+- **Prochaine action** : réglages du porteur dans Supabase (Site URL et Redirect URLs = adresse Cloudflare, inscription publique désactivée, comptes de test, promotion administrateur par SQL, référentiel saisi à la main ; README « Environnement de recette »), puis test d'installation et d'utilisation sur téléphone ; ensuite, dans le projet Claude : corriger 6,11 € en 6,12 € dans la consigne de l'étape 3.7, valider D-047 (proposée par Claude Code), spécifications des écrans v1.4 (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
 - **En attente** :
   - D-047 (choix techniques de l'étape 3.7) proposée au porteur, à consigner dans une branche docs/… après accord.
   - Choix techniques à impact métier de l'étape 3.6, au statut « à valider » dans D-043 (répartition du montant entre les codes de tarif, effacement du code de tarif quand une nature devient astreinte ou intervention).
@@ -13,15 +13,22 @@
   - « Est une intervention » reste modifiable à tout moment alors qu'il change désormais le mode de calcul (et donc les montants passés) : verrou à décider (comme D-022 ?), de même pour le code de tarif.
   - Écran Natures : pas encore de champ « code de tarif » ; une nature à taux fixe créée par l'écran est en « taux manquant » jusqu'aux spécifications v1.4.
   - Décision sur le critère « score PWA Lighthouse » (cahier des charges section 9) : la catégorie PWA a été retirée de Lighthouse.
-  - Test de la PWA sur smartphone (HTTPS requis), cahier des charges section 11.
+  - Test de la PWA sur smartphone, sur la recette (D-048), après les réglages du porteur dans Supabase.
   - J4 : garantir que le seed et ses comptes de test (`demo@example.com` et l'administrateur `admin@example.com`) ne sont jamais appliqués en production.
-  - J4 : l'hébergeur statique doit renvoyer index.html pour toute adresse (routage côté navigateur).
+  - J4 : production à créer, séparée de la recette (projet Supabase, Worker Cloudflare, secrets) ; le renvoi de index.html pour toute adresse est en place pour la recette (`wrangler.jsonc`).
   - Désactiver l'inscription publique en production (J4) : `enable_signup` est gardé actif en local, car les tests créent leurs comptes par signUp.
-  - Intégration continue : mise en place avec la recette (D-048).
+  - Intégration continue : mise en place avec la recette (D-048) ; D-049 (choix techniques de la recette) consignée par Claude Code.
+  - Tests de parcours instables sous charge : « doublon exact » (activites.spec.ts) et « réinitialisation complète » (authentification.spec.ts) ont chacun échoué une fois dans la suite complète, et passent seuls ; en CI, Playwright refait jusqu'à 2 essais. À stabiliser.
+  - Docker Desktop (poste du porteur) ne démarrait plus : deux sockets périmés du 06/12 bloquaient le démarrage ; les dossiers `%LOCALAPPDATA%\Dockerun` et `%LOCALAPPDATA%\docker-secrets-engine` ont été renommés en `….ancien-20261208` (rien supprimé). Ils peuvent être effacés.
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
 - **Branches ouvertes** : aucune (docs/d048-recette fusionnée dans main le 08/12/2026).
 
 ## Journal
+
+### 08/12/2026 — Mise en place de l'environnement de recette (D-048)
+- **Fait** : `.github/workflows/recette.yml` : déclenché par une mise à jour de `main` ou à la main, une exécution à la fois ; job `controles` sans secret (lint, build, tests unitaires, Supabase local du job avec seed, tests RLS et de parcours), job `deploiement` seulement s'il réussit (`supabase link`, `supabase db push --remote` sans seed, build avec les variables de recette, `wrangler deploy`). `wrangler.jsonc` (Worker `spv-recette` sans script, fichiers de `dist/`, mode application d'une seule page) ; `wrangler` en dépendance de développement ; `public/_headers` (no-cache par défaut, `assets/` gardés un an) ; `.wrangler/` ignoré. Contrôle du workflow : `tests/ci/workflow.test.ts` et `tests/ci/verifier-workflow.ts` (seed, `db reset` distant, secret dans `controles`, valeur en clair, dépendance des jobs), inclus dans `npm run test` (`vitest.config.ts`). Vérifié sans modification : lien de réinitialisation sur `window.location.origin` (D-016), service worker `autoUpdate` sans mise en cache des appels Supabase, manifeste et icônes (dont apple-touch-icon) après compilation, `wrangler deploy --dry-run`. README : section « Environnement de recette » (environnements, chaîne, secrets et variables par leur nom, réglages du porteur dans Supabase, installation sur Android et iPhone, mise en pause, règle de mise à jour de la page d'architecture). `docs/architecture-recette.html` : schéma cliquable (briques, 13 flux), tableau des secrets, déroulé d'une mise à jour avec la branche « échec des tests » ; rendu vérifié sur ordinateur (1400 px) et téléphone simulé (375 px), thèmes clair et sombre. Contrôles locaux : `npm run lint` (2 avertissements préexistants de shadcn/ui), `npm run build`, `npm run test` (443), `npm run test:rls` (93), `npm run test:e2e` (102) sans erreur ; deux passages précédents de la suite de parcours avaient chacun un échec isolé (voir « En attente »).
+- **Branche** : feat/recette-ci
+- **Décisions liées** : D-008, D-016, D-025, D-048, D-049
 
 ### 08/12/2026 — Décision : environnement de recette et déploiement continu
 - **Fait** : D-048 consignée : trois environnements (local avec seed et comptes fictifs ; recette sur le projet Supabase `svp-recette-project`, sans seed ; production créée au J4) ; interface hébergée sur Cloudflare (Workers avec fichiers statiques, mode application d'une seule page) ; à chaque mise à jour de `main`, GitHub Actions exécute les contrôles de D-025, puis seulement s'ils réussissent applique les migrations à la recette (`supabase db push`, jamais le seed) et publie l'interface sur Cloudflare ; intégration Git de Cloudflare non utilisée ; secrets et variables au niveau du dépôt, clé `service_role` jamais utilisée ; inscription publique désactivée en recette ; `index.html` et service worker sans cache durable ; page `docs/architecture-recette.html` prévue. Cahier des charges v1.25 (sections 6, 6.2, 6.3, 10, 11 et 13 ; point ouvert « test sur smartphone » tranché). Le numéro D-047 reste réservé à la décision technique de l'étape 3.7 (non consignée). `CLAUDE.md` inchangé. Documentation uniquement, aucun code modifié.

@@ -6,6 +6,7 @@ et de la rémunération.
 Documents de référence :
 - [`docs/cahier_des_charges.md`](docs/cahier_des_charges.md) : cahier des charges, source de référence unique ;
 - [`docs/decisions.md`](docs/decisions.md) : journal des décisions ;
+- [`docs/architecture-recette.html`](docs/architecture-recette.html) : schéma interactif de l'environnement de recette (GitHub, Cloudflare, Supabase, téléphone) ;
 - [`docs/Methode_projet_Claude_Claude_Code.pdf`](docs/Methode_projet_Claude_Claude_Code.pdf) :
   méthode de travail entre le projet Claude et Claude Code ;
 - [`docs/archives/`](docs/archives/) : anciennes versions figées (cahier des charges v1.2 en PDF).
@@ -27,6 +28,9 @@ Documents de référence :
   modifiables par l'administrateur seul (D-041). Règles de calcul du règlement
   intérieur (D-040) : tarifs A, B, C des interventions, première heure due puis
   quart d'heure commencé, astreinte au taux d'astreinte, natures à taux fixe.
+- **Hébergement et déploiement** (D-048) : interface sur Cloudflare (Workers avec
+  fichiers statiques, mode application d'une seule page), publiée par GitHub Actions
+  après réussite de tous les contrôles ; voir « Environnement de recette ».
 
 ## Installation locale
 
@@ -271,8 +275,135 @@ Routage côté navigateur avec React Router (D-013) :
 Les adresses d'activités, de paramètres et d'administration sont protégées : sans session,
 l'application renvoie vers `/connexion`, puis ramène à l'adresse demandée. Les
 adresses `/admin/…` affichent « Accès réservé à l'administrateur » à tout autre
-utilisateur (la base refuse de toute façon ses écritures, RLS). En production, l'hébergeur statique
-devra renvoyer `index.html` pour toute adresse (point à traiter au J4).
+utilisateur (la base refuse de toute façon ses écritures, RLS). En recette, Cloudflare renvoie
+`index.html` pour toute adresse (`wrangler.jsonc`, D-048) ; la production fera de même (J4).
+
+## Environnement de recette
+
+Décision D-048. La recette permet d'utiliser l'application sur un téléphone pendant
+les corrections : elle est mise à jour automatiquement à chaque évolution de `main`,
+après réussite de tous les contrôles.
+
+**Schéma interactif** : [`docs/architecture-recette.html`](docs/architecture-recette.html)
+(à ouvrir dans un navigateur, depuis le dépôt cloné) : briques, flux, secrets et
+déroulé d'une mise à jour.
+
+> **Règle** : toute modification de `.github/workflows/recette.yml`, de
+> `wrangler.jsonc`, de `public/_headers` ou des secrets et variables du dépôt
+> s'accompagne de la mise à jour de `docs/architecture-recette.html` et de cette
+> section, dans la même branche.
+
+### Trois environnements
+
+| Environnement | Base Supabase | Interface | Données |
+| --- | --- | --- | --- |
+| Local | Supabase local (Docker, `npx supabase start`) | `npm run dev` ou `npm run preview` | seed et comptes fictifs (`npx supabase db reset`) |
+| Recette | projet Supabase en ligne de recette | Cloudflare Workers : `https://spv-recette.<sous-domaine>.workers.dev` | données fictives saisies à la main, **jamais de seed** |
+| Production | à créer au J4, séparée de la recette | à créer au J4 | données réelles |
+
+### Chaîne de déploiement (`.github/workflows/recette.yml`)
+
+Déclenchée à chaque mise à jour de `main` et à la demande (onglet **Actions** >
+**Recette** > **Run workflow**). Une seule exécution à la fois : une exécution plus
+récente annule celle en cours.
+
+1. **Job `controles`** (aucun secret) : `npm ci`, `npm run lint`, `npm run build`,
+   `npm run test` (dont le contrôle du workflow lui-même, `tests/ci/`), Supabase
+   local lancé dans le job (`npx supabase start`, puis `npx supabase db reset` pour
+   le seed), `npm run test:rls`, navigateur Playwright, `npm run test:e2e`.
+   L'adresse et la clé publique utilisées sont celles du Supabase local du job
+   (`supabase status`).
+2. **Job `deploiement`**, seulement si `controles` réussit :
+   `supabase link` puis `supabase db push --remote` (nouvelles migrations seulement,
+   jamais le seed ni de remise à zéro), `npm run build` avec l'adresse et la clé
+   publique de la recette, `wrangler deploy` (Worker `spv-recette`, configuré par
+   `wrangler.jsonc` : fichiers statiques de `dist/`, toute adresse inconnue renvoie
+   `index.html`).
+
+Un échec arrête la chaîne : rien n'est publié, la version précédente reste en ligne.
+L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre
+les tests). `tests/ci/workflow.test.ts` échoue si le workflow contient
+`--include-seed`, un `db reset` distant, un secret dans le job `controles` ou une
+valeur de clé en clair.
+
+**Cache** (`public/_headers`, copié dans `dist/`) : `index.html`, le service worker
+(`sw.js`, `workbox-*.js`, `registerSW.js`) et le manifeste sont servis en
+`no-cache` (le navigateur revérifie à chaque fois) ; les fichiers de `assets/`, dont
+le nom change à chaque version, sont gardés un an.
+
+### Secrets et variables du dépôt GitHub
+
+Créés par le porteur dans **Settings** > **Secrets and variables** > **Actions**.
+Les valeurs ne figurent nulle part dans le dépôt.
+
+| Nom | Type | Utilisé par | Rôle |
+| --- | --- | --- | --- |
+| `SUPABASE_ACCESS_TOKEN` | secret | job `deploiement` | jeton d'accès personnel Supabase : autorise `supabase link` et `db push` |
+| `SUPABASE_DB_PASSWORD` | secret | job `deploiement` | mot de passe de la base de recette, pour appliquer les migrations |
+| `SUPABASE_PROJECT_REF` | secret | job `deploiement` | identifiant du projet de recette |
+| `CLOUDFLARE_API_TOKEN` | secret | job `deploiement` | jeton Cloudflare limité à la publication de Workers |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | job `deploiement` | identifiant du compte Cloudflare |
+| `VITE_SUPABASE_URL` | variable (publique) | job `deploiement`, build | adresse de l'API Supabase de recette, incluse dans l'application |
+| `VITE_SUPABASE_ANON_KEY` | variable (publique) | job `deploiement`, build | clé publique (publishable) de la recette, incluse dans l'application |
+
+La clé secrète (`service_role` / secret) n'est jamais utilisée, ni dans le
+workflow, ni dans l'application. Le détail (fuite, renouvellement) est dans la page
+d'architecture.
+
+### Réglages à faire par le porteur dans Supabase (après le premier déploiement)
+
+Dans le tableau de bord du projet de recette :
+
+1. **Authentication** > **URL Configuration** : **Site URL** =
+   `https://spv-recette.<sous-domaine>.workers.dev` (l'adresse affichée par le job
+   `deploiement`, étape « Publier sur Cloudflare ») ; ajouter la même adresse dans
+   **Redirect URLs**. Sans ce réglage, le lien de réinitialisation du mot de passe
+   est refusé ou renvoie vers `localhost`. L'application demande toujours un retour
+   vers l'adresse du site courant (`window.location.origin`, D-016).
+2. **Authentication** > **Sign In / Providers** : désactiver **Allow new users to
+   sign up** (inscription publique désactivée en recette, D-048).
+3. **Authentication** > **Users** > **Add user** > **Create new user** : créer les
+   comptes de test (adresses fictives ou personnelles, mot de passe choisi, « Auto
+   Confirm User » coché). Le profil est créé automatiquement avec le rôle `user`.
+4. **Promotion administrateur** (D-008) : **SQL Editor** du projet de recette,
+   `update profiles set role = 'admin' where id = '<uuid du compte>';` (uuid lu dans
+   **Authentication** > **Users**).
+5. **Référentiel** : aucun seed en recette. Saisir grades, natures, tarifs de base et
+   coefficients depuis l'écran d'administration de l'application.
+
+E-mails : le service d'envoi fourni par Supabase est limité (quelques messages par
+heure) et peut n'envoyer qu'aux adresses des membres de l'organisation Supabase ; pour
+tester la réinitialisation du mot de passe, utiliser l'adresse du porteur.
+
+### Installer la PWA sur le téléphone
+
+L'installation exige le HTTPS : c'est le cas de l'adresse `workers.dev`.
+
+- **Android (Chrome)** : ouvrir l'adresse de recette, se connecter, puis menu **⋮** >
+  **Installer l'application** (ou **Ajouter à l'écran d'accueil**).
+- **iPhone (Safari obligatoire)** : ouvrir l'adresse de recette, bouton **Partager**
+  > **Sur l'écran d'accueil** > **Ajouter**.
+
+Mises à jour : le service worker (mode `autoUpdate`) télécharge la nouvelle version
+en arrière-plan ; elle s'affiche à la réouverture suivante de l'application (la
+fermer complètement puis la rouvrir). Les données Supabase ne sont jamais mises en
+cache : l'application a besoin du réseau.
+
+### Si le projet Supabase gratuit est mis en pause
+
+Un projet gratuit sans activité pendant une semaine est mis en pause : l'application
+affiche des erreurs de connexion et le job `deploiement` échoue à `supabase link`.
+
+1. Tableau de bord Supabase > projet de recette > **Restore project** (les données
+   sont conservées ; quelques minutes).
+2. Relancer le workflow : **Actions** > **Recette** > **Run workflow** (branche
+   `main`), pour appliquer les migrations éventuellement en attente.
+
+### Suivre un déploiement
+
+**Actions** > **Recette** : chaque exécution montre les deux jobs. En cas d'échec
+des tests de parcours, le rapport Playwright est joint à l'exécution
+(`rapport-playwright`, conservé 7 jours).
 
 ## Sauvegarde et restauration
 

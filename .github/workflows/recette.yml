@@ -1,0 +1,142 @@
+# Environnement de recette (D-048) : contrôles puis déploiement continu.
+#
+# À chaque mise à jour de main (ou lancement manuel depuis l'onglet Actions) :
+#   1. job « controles » : lint, build, tests unitaires, tests RLS et de parcours
+#      contre un Supabase LOCAL lancé dans le job (contrôles de D-025) ;
+#   2. job « deploiement », seulement si « controles » réussit : migrations
+#      appliquées à la base de recette (jamais le seed), compilation de l'interface
+#      avec l'adresse et la clé publique de la recette, publication sur Cloudflare.
+# Un échec arrête la chaîne : rien n'est publié.
+#
+# Garde-fous vérifiés par tests/ci/workflow.test.ts (npm run test) : aucun
+# « --include-seed », aucun « db reset » distant, aucun secret dans le job
+# « controles », aucune valeur de clé en clair.
+# À chaque modification : mettre à jour docs/architecture-recette.html.
+
+name: Recette
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Une seule exécution à la fois : une exécution plus récente annule celle en cours.
+concurrency:
+  group: recette
+  cancel-in-progress: true
+
+# Le jeton GitHub fourni au workflow ne peut que lire le dépôt.
+permissions:
+  contents: read
+
+jobs:
+  controles:
+    name: controles
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Ce job ne reçoit AUCUN secret ni variable du dépôt : il ne travaille que
+    # sur le Supabase local qu'il lance lui-même.
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js (LTS)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Tests unitaires
+        run: npm run test
+
+      - name: Démarrer Supabase local
+        # Services inutiles aux tests non démarrés (studio, images, journaux).
+        run: npx supabase start -x studio,imgproxy,logflare,vector,edge-runtime
+
+      - name: Recréer la base locale avec le seed
+        run: npx supabase db reset
+
+      - name: Exporter les variables du Supabase local
+        # Adresse et clé publique du Supabase LOCAL du job (valeurs de
+        # développement de la CLI), lues dans « supabase status ».
+        run: |
+          eval "$(npx supabase status -o env)"
+          CLE_PUBLIQUE="${PUBLISHABLE_KEY:-$ANON_KEY}"
+          echo "::add-mask::$CLE_PUBLIQUE"
+          {
+            echo "VITE_SUPABASE_URL=$API_URL"
+            echo "VITE_SUPABASE_ANON_KEY=$CLE_PUBLIQUE"
+            echo "SUPABASE_DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+
+      - name: Tests de sécurité (RLS)
+        run: npm run test:rls
+
+      - name: Installer le navigateur de Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Tests de parcours
+        run: npm run test:e2e
+
+      - name: Conserver le rapport Playwright en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-playwright
+          path: playwright-report/
+          retention-days: 7
+
+  deploiement:
+    name: deploiement
+    needs: controles
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js (LTS)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lier le projet Supabase de recette
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: npx supabase link --project-ref "$SUPABASE_PROJECT_REF" --yes
+
+      - name: Appliquer les migrations à la base de recette
+        # Uniquement les nouvelles migrations : jamais le seed, jamais de remise à zéro.
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: npx supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+
+      - name: Compiler l'interface pour la recette
+        # Adresse et clé PUBLIQUE de la recette (variables du dépôt, pas des secrets) :
+        # elles sont incluses dans les fichiers servis au navigateur.
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
+
+      - name: Publier sur Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
