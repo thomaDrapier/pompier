@@ -1,0 +1,21 @@
+// Configuration Cloudflare de l'environnement de recette (D-048).
+// Worker SANS script : Cloudflare sert uniquement les fichiers statiques produits
+// par « npm run build » (dossier dist). Publication par « wrangler deploy »,
+// exécutée seulement par le job « deploiement » de .github/workflows/recette.yml.
+// Aucune valeur secrète ici : le jeton et l'identifiant du compte Cloudflare sont
+// fournis par les secrets du dépôt GitHub (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID).
+// À chaque modification : mettre à jour docs/architecture-recette.html.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Nom du Worker : l'adresse publique sera spv-recette.<sous-domaine>.workers.dev.
+  "name": "spv-recette",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Application d'une seule page : toute adresse inconnue renvoie index.html,
+    // React Router affiche ensuite l'écran correspondant (D-048).
+    "not_found_handling": "single-page-application"
+  },
+  // Pas de journalisation des requêtes ni de métriques supplémentaires.
+  "observability": { "enabled": false }
+}

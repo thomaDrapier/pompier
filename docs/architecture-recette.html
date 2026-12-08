@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture de la recette</title>
+<meta name="description" content="Schéma interactif de l'environnement de recette de la PWA SPV : GitHub, GitHub Actions, Supabase, Cloudflare et téléphone (D-048).">
+<!--
+  Page autonome (aucune ressource externe), à ouvrir directement dans un navigateur.
+  Non publiée sur Cloudflare : elle n'est ni dans public/ ni dans dist/.
+  À METTRE À JOUR à chaque modification de .github/workflows/recette.yml,
+  de wrangler.jsonc, de public/_headers ou des secrets et variables du dépôt.
+  AUCUNE valeur réelle : uniquement des noms et des exemples fictifs.
+-->
+<style>
+:root {
+  --fond: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --texte: #1b1f24;
+  --texte-2: #57606a;
+  --bord: #d0d7de;
+  --accent: #0969da;
+  --github: #6e7781;
+  --github-fond: #f3f4f6;
+  --supabase: #1a7f4b;
+  --supabase-fond: #e9f6ef;
+  --cloudflare: #c2560b;
+  --cloudflare-fond: #fdf0e6;
+  --telephone: #5a4fcf;
+  --telephone-fond: #efedfc;
+  --local: #8250df;
+  --ok: #1a7f37;
+  --echec: #cf222e;
+  --echec-fond: #ffebe9;
+  --fleche: #8c959f;
+  --ombre: 0 1px 2px rgb(0 0 0 / .06), 0 2px 8px rgb(0 0 0 / .05);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fond: #0d1117;
+    --surface: #161b22;
+    --surface-2: #1f2630;
+    --texte: #e6edf3;
+    --texte-2: #9da7b3;
+    --bord: #30363d;
+    --accent: #4493f8;
+    --github: #9da7b3;
+    --github-fond: #1c2129;
+    --supabase: #3ecf8e;
+    --supabase-fond: #11261c;
+    --cloudflare: #f38020;
+    --cloudflare-fond: #2b1c10;
+    --telephone: #a59cff;
+    --telephone-fond: #1f1c38;
+    --local: #c297ff;
+    --ok: #3fb950;
+    --echec: #ff7b72;
+    --echec-fond: #3a1618;
+    --fleche: #6e7681;
+    --ombre: none;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --fond: #0d1117;
+  --surface: #161b22;
+  --surface-2: #1f2630;
+  --texte: #e6edf3;
+  --texte-2: #9da7b3;
+  --bord: #30363d;
+  --accent: #4493f8;
+  --github: #9da7b3;
+  --github-fond: #1c2129;
+  --supabase: #3ecf8e;
+  --supabase-fond: #11261c;
+  --cloudflare: #f38020;
+  --cloudflare-fond: #2b1c10;
+  --telephone: #a59cff;
+  --telephone-fond: #1f1c38;
+  --local: #c297ff;
+  --ok: #3fb950;
+  --echec: #ff7b72;
+  --echec-fond: #3a1618;
+  --fleche: #6e7681;
+  --ombre: none;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--texte);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace; font-size: .9em; }
+code { background: var(--surface-2); padding: .05em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+h1, h2, h3 { line-height: 1.25; margin: 0; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.2rem; margin-bottom: .75rem; }
+h3 { font-size: 1.05rem; }
+p { margin: .4rem 0; }
+
+.page { max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; }
+header.entete { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+header.entete p { color: var(--texte-2); max-width: 70ch; }
+.theme { display: inline-flex; border: 1px solid var(--bord); border-radius: 8px; overflow: hidden; }
+.theme button { border: 0; background: var(--surface); color: var(--texte-2); padding: 6px 10px; font: inherit; font-size: .85rem; cursor: pointer; }
+.theme button[aria-pressed="true"] { background: var(--surface-2); color: var(--texte); font-weight: 600; }
+
+section.carte { background: var(--surface); border: 1px solid var(--bord); border-radius: 12px; padding: 16px; box-shadow: var(--ombre); margin-bottom: 20px; }
+
+/* Schéma + panneau de détail */
+.disposition { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "schema panneau" "liste panneau"; gap: 0 16px; align-items: start; }
+.zone-schema { grid-area: schema; min-width: 0; }
+.zone-liste { grid-area: liste; min-width: 0; }
+.panneau { grid-area: panneau; grid-row: 1 / span 2; }
+@media (max-width: 980px) {
+  .disposition { grid-template-columns: minmax(0, 1fr); grid-template-areas: "schema" "panneau" "liste"; gap: 12px; }
+  .panneau { grid-row: auto; }
+  .detail { min-height: 0; }
+}
+.schema-cadre { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 8px; }
+.schema-cadre svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.aide-defilement { display: none; color: var(--texte-2); font-size: .85rem; margin: 6px 0 0; }
+@media (max-width: 800px) { .aide-defilement { display: block; } }
+
+.panneau { position: sticky; top: 12px; display: grid; gap: 10px; }
+@media (max-width: 980px) { .panneau { position: static; } }
+.detail { background: var(--surface-2); border-radius: 10px; padding: 14px; min-height: 200px; }
+.barre-deroule { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; border: 1px dashed var(--bord); border-radius: 10px; padding: 10px 12px; margin: 10px 0 14px; }
+.barre-deroule h3 { font-size: 1rem; }
+.barre-deroule .note { margin: 0; flex: 1 1 220px; }
+.barre-deroule .commandes { margin: 0; flex: 1 1 100%; }
+[hidden] { display: none !important; }
+.detail .type { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--texte-2); }
+.detail h3 { margin: 2px 0 10px; }
+.detail dl { margin: 0; display: grid; gap: 8px; }
+.detail dt { font-size: .78rem; font-weight: 600; color: var(--texte-2); }
+.detail dd { margin: 0; }
+.detail .protection { border-left: 3px solid var(--ok); padding-left: 8px; }
+.detail .vide { color: var(--texte-2); }
+
+/* SVG */
+svg text { fill: var(--texte); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+.groupe > rect { stroke-width: 1.5; }
+.groupe > text.titre { font-weight: 700; font-size: 15px; }
+.groupe > text.sous { font-size: 12.5px; fill: var(--texte-2); }
+.boite > rect { stroke-width: 1.5; fill: var(--surface); }
+.boite > text.titre { font-weight: 600; font-size: 14.5px; }
+.boite > text.sous { font-size: 12.5px; fill: var(--texte-2); }
+.c-github > rect { stroke: var(--github); fill: var(--github-fond); }
+.c-github.boite > rect { fill: var(--surface); }
+.c-supabase > rect { stroke: var(--supabase); fill: var(--supabase-fond); }
+.c-supabase.boite > rect { fill: var(--surface); }
+.c-cloudflare > rect { stroke: var(--cloudflare); fill: var(--cloudflare-fond); }
+.c-telephone > rect { stroke: var(--telephone); fill: var(--telephone-fond); }
+.c-telephone.boite > rect { fill: var(--surface); }
+.c-local > rect { stroke: var(--local); stroke-dasharray: 5 3; fill: var(--surface); }
+.c-job > rect { stroke: var(--github); fill: var(--surface); }
+.c-job.groupe > rect { fill: var(--surface); }
+.c-poste > rect { stroke: var(--texte-2); fill: var(--surface); }
+
+.cliquable { cursor: pointer; }
+.cliquable:focus { outline: none; }
+.cliquable:focus-visible > rect, .cliquable:focus-visible > circle { stroke: var(--accent); stroke-width: 3; }
+.noeud.choisi > rect { stroke: var(--accent); stroke-width: 3; }
+.noeud:hover > rect { filter: brightness(.97); }
+
+.flux path.trait { fill: none; stroke: var(--fleche); stroke-width: 2; }
+/* Pointe de flèche : couleur du trait si le navigateur le permet, gris sinon. */
+path.pointe { fill: var(--fleche); fill: context-stroke; }
+.flux path.zone { fill: none; stroke: transparent; stroke-width: 16; }
+.flux circle { fill: var(--surface); stroke: var(--fleche); stroke-width: 1.5; }
+.flux text { font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; fill: var(--texte-2); pointer-events: none; }
+.flux:hover path.trait, .flux.choisi path.trait { stroke: var(--accent); stroke-width: 3; }
+.flux:hover circle, .flux.choisi circle { stroke: var(--accent); fill: var(--accent); }
+.flux:hover text, .flux.choisi text { fill: #fff; }
+.flux.interne path.trait { stroke-dasharray: 4 3; }
+
+/* Déroulé : éléments actifs, éléments atténués, chaîne bloquée */
+svg.deroule .noeud, svg.deroule .flux { transition: opacity .35s; }
+svg.deroule .noeud:not(.actif):not(.contexte), svg.deroule .flux:not(.actif) { opacity: .28; }
+svg.deroule .noeud.actif > rect { stroke: var(--accent); stroke-width: 3; }
+svg.deroule .flux.actif path.trait { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 6; animation: courant 0.9s linear infinite; }
+svg.deroule .flux.actif circle { stroke: var(--accent); fill: var(--accent); }
+svg.deroule .flux.actif text { fill: #fff; }
+svg.deroule .flux.bloque { opacity: 1 !important; }
+svg.deroule .flux.bloque path.trait { stroke: var(--echec); stroke-width: 3; stroke-dasharray: 3 5; animation: none; }
+svg.deroule .flux.bloque circle { stroke: var(--echec); fill: var(--echec); }
+svg.deroule .flux.bloque text { fill: #fff; }
+svg.deroule .noeud.en-echec > rect { stroke: var(--echec); stroke-width: 3; }
+@keyframes courant { to { stroke-dashoffset: -28; } }
+@media (prefers-reduced-motion: reduce) {
+  svg.deroule .flux.actif path.trait { animation: none; stroke-dasharray: none; }
+  svg.deroule .noeud, svg.deroule .flux { transition: none; }
+}
+
+/* Liste des flux */
+.liste-flux { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.liste-flux button { width: 100%; text-align: left; display: flex; gap: 10px; align-items: flex-start; background: var(--surface); color: var(--texte); border: 1px solid var(--bord); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: .9rem; cursor: pointer; }
+.liste-flux button:hover, .liste-flux button[aria-pressed="true"] { border-color: var(--accent); }
+.pastille { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--fleche); font-size: .75rem; font-weight: 700; color: var(--texte-2); }
+button[aria-pressed="true"] .pastille { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Déroulé */
+.commandes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.commandes button, .scenario button { font: inherit; font-size: .9rem; border: 1px solid var(--bord); background: var(--surface); color: var(--texte); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.commandes button:hover { border-color: var(--accent); }
+.commandes button:disabled { opacity: .45; cursor: default; }
+.commandes .principal { background: var(--accent); border-color: var(--accent); color: #fff; }
+.scenario { display: inline-flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--bord); }
+.scenario button { border: 0; border-radius: 0; }
+.scenario button[aria-pressed="true"].reussite { background: var(--ok); color: #fff; }
+.scenario button[aria-pressed="true"].echec { background: var(--echec); color: #fff; }
+.etape { background: var(--surface-2); border: 2px solid var(--accent); border-radius: 10px; padding: 12px 14px; }
+.etape h3 { margin: 2px 0 6px; }
+.etape .numero { font-size: .8rem; color: var(--texte-2); }
+.etape.echec { background: var(--echec-fond); border-color: var(--echec); }
+.progression { display: flex; gap: 4px; }
+.progression span { flex: 1; height: 4px; border-radius: 2px; background: var(--bord); }
+.progression span.fait { background: var(--accent); }
+.progression.echec span.fait:last-child { background: var(--echec); }
+
+/* Tableau des secrets : cartes empilées sur téléphone */
+.tableau { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tableau th, .tableau td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--bord); }
+.tableau th { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--texte-2); background: var(--surface-2); }
+.etiquette { display: inline-block; font-size: .75rem; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
+.etiquette.secret { background: var(--echec-fond); color: var(--echec); }
+.etiquette.public { background: var(--supabase-fond); color: var(--supabase); }
+.etiquette.auto { background: var(--surface-2); color: var(--texte-2); }
+@media (max-width: 860px) {
+  .tableau thead { display: none; }
+  .tableau, .tableau tbody, .tableau tr, .tableau td { display: block; width: 100%; }
+  .tableau tr { border: 1px solid var(--bord); border-radius: 10px; margin-bottom: 10px; padding: 6px 0; background: var(--surface); }
+  .tableau td { border: 0; padding: 4px 12px; }
+  .tableau td::before { content: attr(data-libelle); display: block; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--texte-2); }
+  .tableau td:first-child { font-size: 1rem; }
+}
+.note { color: var(--texte-2); font-size: .88rem; }
+.legende { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .85rem; color: var(--texte-2); margin-top: 10px; }
+.legende span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--c); }
+footer { color: var(--texte-2); font-size: .85rem; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="entete">
+  <div>
+    <h1>Architecture de l'environnement de recette</h1>
+    <p>Comment une modification fusionnée dans <code>main</code> arrive sur le téléphone : briques, requêtes, secrets (par leur nom seulement) et ce qui protège les données. Décision <span style="white-space: nowrap">D-048</span>.</p>
+  </div>
+  <div class="theme" role="group" aria-label="Thème">
+    <button type="button" data-theme-choix="auto" aria-pressed="true">Auto</button>
+    <button type="button" data-theme-choix="light" aria-pressed="false">Clair</button>
+    <button type="button" data-theme-choix="dark" aria-pressed="false">Sombre</button>
+  </div>
+</header>
+
+<section class="carte" aria-labelledby="titre-schema">
+  <h2 id="titre-schema">Schéma</h2>
+  <p class="note">Cliquer sur une brique pour voir son rôle ; cliquer sur une flèche (ou sur son numéro) pour voir la requête. Les adresses sont des exemples fictifs.</p>
+  <div class="barre-deroule" aria-labelledby="titre-deroule">
+    <h3 id="titre-deroule">Déroulé d'une mise à jour</h3>
+    <p class="note">De la fusion dans <code>main</code> jusqu'au téléphone, étape par étape.</p>
+    <div class="commandes">
+      <div class="scenario" role="group" aria-label="Scénario">
+        <button type="button" class="reussite" data-scenario="reussite" aria-pressed="true">Tests réussis</button>
+        <button type="button" class="echec" data-scenario="echec" aria-pressed="false">Échec des tests</button>
+      </div>
+      <button type="button" id="b-precedent">◀ Précédent</button>
+      <button type="button" id="b-lecture" class="principal">▶ Lecture</button>
+      <button type="button" id="b-suivant">Suivant ▶</button>
+      <button type="button" id="b-arret">Quitter le déroulé</button>
+    </div>
+  </div>
+  <div class="disposition">
+    <div class="zone-schema">
+      <div class="schema-cadre" id="cadre">
+        <svg id="schema" viewBox="0 -10 1200 555" role="img" aria-labelledby="titre-svg">
+          <title id="titre-svg">Schéma des briques de la recette et des flux entre elles</title>
+          <defs>
+            <marker id="pointe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" class="pointe"></path>
+            </marker>
+          </defs>
+          <g id="couche-noeuds"></g>
+          <g id="couche-flux"></g>
+        </svg>
+      </div>
+      <p class="aide-defilement">↔ Faire glisser le schéma horizontalement pour le voir en entier.</p>
+    </div>
+    <div class="zone-liste">
+      <ul class="liste-flux" id="liste-flux" aria-label="Liste des flux"></ul>
+      <div class="legende" aria-hidden="true">
+        <span style="--c: var(--github)">GitHub</span>
+        <span style="--c: var(--local)">Supabase local (éphémère)</span>
+        <span style="--c: var(--supabase)">Supabase de recette</span>
+        <span style="--c: var(--cloudflare)">Cloudflare</span>
+        <span style="--c: var(--telephone)">Téléphone</span>
+      </div>
+    </div>
+    <aside class="panneau">
+      <div class="etape" id="etape" aria-live="polite" hidden></div>
+      <div class="progression" id="progression" aria-hidden="true" hidden></div>
+      <div class="detail" id="detail" aria-live="polite">
+        <p class="vide">Choisir une brique ou une flèche du schéma, ou lancer le déroulé.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="carte" aria-labelledby="titre-secrets">
+  <h2 id="titre-secrets">Secrets et variables</h2>
+  <p class="note">Valeurs jamais écrites dans le dépôt ni dans cette page. Secrets et variables sont stockés dans GitHub : <b>Settings › Secrets and variables › Actions</b> du dépôt. La clé secrète Supabase (<code>service_role</code> / secret) n'est utilisée nulle part.</p>
+  <table class="tableau">
+    <thead>
+      <tr><th>Nom</th><th>À quoi il sert</th><th>Utilisé par</th><th>Stocké</th><th>Nature</th><th>S'il fuit</th><th>Renouveler</th></tr>
+    </thead>
+    <tbody id="corps-secrets"></tbody>
+  </table>
+</section>
+
+<footer>
+  <p>Source : <code>.github/workflows/recette.yml</code>, <code>wrangler.jsonc</code>, <code>public/_headers</code>, <code>vite.config.ts</code>, README (« Environnement de recette »). À tenir à jour à chaque modification de ces fichiers ou des secrets du dépôt.</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Données : briques (noeuds), flux et secrets. Aucune valeur réelle.
+// ---------------------------------------------------------------------------
+
+const NOEUDS = [
+  // Groupes (dessinés en premier, derrière leurs briques)
+  { id: "actions", type: "groupe", classe: "c-github", x: 235, y: 20, l: 320, h: 515,
+    titre: "GitHub Actions", sous: "workflow .github/workflows/recette.yml",
+    role: "Exécute la chaîne de recette sur des machines virtuelles de GitHub, jetées après chaque exécution. Déclenchée par une mise à jour de main ou à la main (onglet Actions › Recette › Run workflow). Une seule exécution à la fois : la plus récente annule celle en cours.",
+    qui: "Claude Code (fichier recette.yml), sur la consigne validée par le porteur (D-048).",
+    contenu: "Deux jobs : « controles » puis « deploiement ». Permissions du jeton GitHub limitées à la lecture du dépôt (permissions: contents: read)." },
+  { id: "controles", type: "groupe", classe: "c-job", x: 255, y: 72, l: 280, h: 218,
+    titre: "Job « controles »", sous: "aucun secret",
+    lignes: ["lint · build · tests unitaires", "tests RLS · tests de parcours"],
+    role: "Vérifie la version avant tout déploiement (contrôles de D-025). S'il échoue, rien n'est publié.",
+    qui: "Claude Code (workflow) ; GitHub fournit la machine (ubuntu-latest).",
+    contenu: "npm ci, npm run lint, npm run build, npm run test (dont tests/ci/workflow.test.ts, qui contrôle le workflow lui-même), puis Supabase local, npm run test:rls, navigateur Playwright et npm run test:e2e. Ne reçoit AUCUN secret ni variable du dépôt. En cas d'échec des parcours, le rapport Playwright est joint à l'exécution (7 jours)." },
+  { id: "deploiement", type: "groupe", classe: "c-job", x: 255, y: 350, l: 280, h: 170,
+    titre: "Job « deploiement »", sous: "needs: controles",
+    lignes: ["supabase link · db push", "build (recette) · wrangler deploy"],
+    role: "Applique les nouvelles migrations à la base de recette puis publie l'interface sur Cloudflare. Ne démarre que si « controles » a réussi.",
+    qui: "Claude Code (workflow) ; secrets et variables créés par le porteur.",
+    contenu: "supabase link, supabase db push --remote (jamais --include-seed, jamais de db reset distant), npm run build avec VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY, npx wrangler deploy. Seul job qui reçoit des secrets, chacun limité à l'étape qui en a besoin." },
+  { id: "supabase", type: "groupe", classe: "c-supabase", x: 600, y: 20, l: 300, h: 330,
+    titre: "Supabase de recette", sous: "https://xxxx.supabase.co",
+    role: "Base de données, authentification et API de l'environnement de recette (projet en ligne, offre gratuite).",
+    qui: "Le porteur (création du projet, réglages Authentication, comptes de test, promotion administrateur par SQL, D-008). Le schéma est appliqué par le job « deploiement ».",
+    contenu: "Données fictives saisies à la main, aucun seed. Inscription publique désactivée. Mis en pause après une semaine sans activité : Restore project dans le tableau de bord, puis relancer le workflow." },
+  { id: "telephone", type: "groupe", classe: "c-telephone", x: 945, y: 20, l: 235, h: 515,
+    titre: "Téléphone", sous: "Android ou iPhone",
+    role: "Utilise l'application de recette, en HTTPS, dans le navigateur ou installée comme une application (PWA).",
+    qui: "Le porteur (installation depuis Chrome sur Android, Safari sur iPhone).",
+    contenu: "Le navigateur, la PWA installée et son service worker. Les fichiers de l'interface sont gardés en cache par le service worker ; les données Supabase ne le sont jamais." },
+  // Briques
+  { id: "poste", type: "boite", classe: "c-poste", x: 20, y: 60, l: 180, h: 70,
+    titre: "Poste de développement", sous: "porteur · Claude Code",
+    role: "Là où le code est écrit et testé en local (Supabase local, seed et comptes fictifs).",
+    qui: "Le porteur.",
+    contenu: "Le dépôt cloné, Node.js, Docker Desktop, la CLI Supabase et Wrangler (dépendances de développement). Aucun secret de la recette n'y est nécessaire." },
+  { id: "depot", type: "boite", classe: "c-github", x: 20, y: 250, l: 180, h: 70,
+    titre: "Dépôt GitHub", sous: "branche main",
+    role: "Source de vérité du code et de la documentation. Toute mise à jour de main déclenche la chaîne de recette.",
+    qui: "Le porteur (dépôt, secrets et variables) ; Claude Code (branches, fusions).",
+    contenu: "Code, migrations SQL (supabase/migrations), workflow (.github/workflows/recette.yml), wrangler.jsonc, public/_headers. Les secrets et variables sont rangés dans les réglages du dépôt, pas dans les fichiers." },
+  { id: "local", type: "boite", classe: "c-local", x: 270, y: 196, l: 250, h: 72,
+    titre: "Supabase local du job", sous: "Docker · jeté à la fin du job",
+    role: "Base jetable sur laquelle tournent les tests RLS et de parcours, comme sur le poste de développement.",
+    qui: "Le job « controles » : npx supabase start, puis npx supabase db reset (migrations + seed).",
+    contenu: "Toutes les migrations, le seed et des comptes fictifs (@example.test). Adresse et clé publique locales lues dans « supabase status » : ce ne sont pas celles de la recette." },
+  { id: "auth", type: "boite", classe: "c-supabase", x: 620, y: 68, l: 260, h: 60,
+    titre: "Authentification", sous: "/auth/v1 · comptes, sessions",
+    role: "Connexion par e-mail et mot de passe, sessions (jetons d'accès de courte durée), réinitialisation du mot de passe.",
+    qui: "Supabase ; réglages par le porteur : Site URL et Redirect URLs = adresse Cloudflare, inscription publique désactivée, comptes de test créés à la main.",
+    contenu: "Les comptes de test de la recette. Le lien de réinitialisation ramène sur l'adresse du site courant (window.location.origin, D-016), acceptée seulement si elle figure dans les Redirect URLs." },
+  { id: "api", type: "boite", classe: "c-supabase", x: 620, y: 158, l: 260, h: 60,
+    titre: "API REST", sous: "/rest/v1 · générée du schéma",
+    role: "Reçoit les lectures et écritures de l'application et les transmet à la base sous l'identité de l'utilisateur connecté.",
+    qui: "Supabase (générée automatiquement à partir des migrations).",
+    contenu: "Aucune donnée propre. Chaque requête porte la clé publique et la session de l'utilisateur ; la base applique la RLS." },
+  { id: "base", type: "boite", classe: "c-supabase", x: 620, y: 258, l: 260, h: 72,
+    titre: "Base PostgreSQL", sous: "tables + Row Level Security",
+    role: "Stocke les données de la recette et applique l'isolation par utilisateur (RLS).",
+    qui: "Supabase (hébergement) ; schéma appliqué par supabase db push depuis le job « deploiement ».",
+    contenu: "Tables du cahier des charges, référentiel saisi par l'administrateur, activités fictives saisies à la main. Table d'historique des migrations appliquées. Jamais de seed." },
+  { id: "cloudflare", type: "boite", classe: "c-cloudflare", x: 600, y: 410, l: 300, h: 100,
+    titre: "Cloudflare Workers", sous: "spv-recette.<sous-domaine>.workers.dev",
+    lignes: ["fichiers statiques de dist/", "adresse inconnue → index.html"],
+    role: "Sert l'interface (fichiers statiques) en HTTPS. Mode application d'une seule page : toute adresse inconnue renvoie index.html, React Router affiche l'écran.",
+    qui: "Le porteur (compte Cloudflare, jeton API) ; Claude Code (wrangler.jsonc, public/_headers) ; publication par le job « deploiement ».",
+    contenu: "Worker spv-recette : HTML, JavaScript, CSS, icônes, manifeste, service worker. En-têtes : index.html, service worker et manifeste en no-cache ; fichiers de assets/ (nom versionné) gardés un an. Aucune donnée utilisateur." },
+  { id: "navigateur", type: "boite", classe: "c-telephone", x: 960, y: 68, l: 205, h: 62,
+    titre: "Navigateur", sous: "Chrome · Safari",
+    role: "Exécute l'application : écrans, appels à l'authentification et à l'API Supabase.",
+    qui: "Le porteur ouvre l'adresse de recette.",
+    contenu: "La session de l'utilisateur (stockage du navigateur) ; l'adresse et la clé publique de la recette, incluses dans le JavaScript compilé." },
+  { id: "pwa", type: "boite", classe: "c-telephone", x: 960, y: 198, l: 205, h: 62,
+    titre: "PWA installée", sous: "icône sur l'écran d'accueil",
+    role: "Ouvre l'application en plein écran comme une application. Même code et même session que dans le navigateur.",
+    qui: "Le porteur : Chrome › Installer l'application ; Safari › Partager › Sur l'écran d'accueil.",
+    contenu: "Rien de plus que le navigateur : le manifeste (nom, icônes, couleurs) et le service worker." },
+  { id: "sw", type: "boite", classe: "c-telephone", x: 960, y: 328, l: 205, h: 62,
+    titre: "Service worker", sous: "vite-plugin-pwa · autoUpdate",
+    role: "Garde une copie des fichiers de l'interface et installe seul chaque nouvelle version (autoUpdate) ; elle s'affiche à la réouverture.",
+    qui: "Généré par npm run build (vite.config.ts) ; enregistré par le navigateur à la première visite.",
+    contenu: "Les fichiers de l'interface uniquement (precache). Volontairement aucune mise en cache des appels Supabase : données, montants et authentification passent toujours par le réseau." },
+];
+
+const FLUX = [
+  { id: "f1", n: 1, de: "poste", vers: "depot", d: "M110,130 V250", b: [110, 190],
+    titre: "Fusion dans main",
+    quand: "À la fin de chaque tâche (D-025), après les contrôles locaux.",
+    outil: "git push, git merge (fusion), puis git push de main",
+    protocole: "HTTPS (ou SSH) vers github.com",
+    cle: "Identifiants GitHub du porteur (gestionnaire d'identifiants de Git sur le poste)",
+    protection: "Compte GitHub du porteur ; aucun secret de la recette ne transite par ce flux." },
+  { id: "f2", n: 2, de: "depot", vers: "controles", d: "M200,285 H225 V160 H255", b: [225, 222],
+    titre: "Déclenchement du workflow",
+    quand: "À chaque mise à jour de main, ou lancement manuel (workflow_dispatch).",
+    outil: "GitHub Actions (on: push, actions/checkout)",
+    protocole: "Interne à GitHub",
+    cle: "GITHUB_TOKEN, fourni automatiquement, en lecture seule (permissions: contents: read)",
+    protection: "Le job « controles » ne reçoit aucun secret : un test modifié ne peut rien divulguer. Une seule exécution à la fois (concurrency)." },
+  { id: "f3", n: 3, de: "controles", vers: "local", d: "M500,150 V196", b: [500, 172],
+    titre: "Tests contre le Supabase local",
+    quand: "Dans le job « controles », après les tests unitaires.",
+    outil: "npx supabase start, npx supabase db reset, npm run test:rls, npm run test:e2e (Playwright)",
+    protocole: "HTTP et PostgreSQL sur 127.0.0.1, à l'intérieur de la machine du job",
+    cle: "Clé publique et adresse LOCALES lues dans « supabase status » (valeurs de développement de la CLI), jamais celles de la recette",
+    protection: "Tout reste dans la machine du job, détruite à la fin. Les tests refusent de s'exécuter si l'adresse n'est pas locale (tests/helpers/environnement.ts)." },
+  { id: "f4", n: 4, de: "controles", vers: "deploiement", d: "M395,290 V350", b: [395, 320],
+    titre: "Feu vert au déploiement",
+    quand: "Seulement si toutes les étapes de « controles » ont réussi.",
+    outil: "GitHub Actions (needs: controles)",
+    protocole: "Interne à GitHub",
+    cle: "Aucune",
+    protection: "Un échec arrête la chaîne : ni migration, ni publication. tests/ci/workflow.test.ts vérifie que cette dépendance existe." },
+  { id: "f5", n: 5, de: "deploiement", vers: "supabase", d: "M535,400 H560 V45 H600", b: [560, 150],
+    titre: "Lien avec le projet de recette",
+    quand: "Début du job « deploiement ».",
+    outil: "npx supabase link --project-ref …",
+    protocole: "HTTPS vers l'API de gestion de Supabase",
+    cle: "SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_DB_PASSWORD (secrets)",
+    protection: "Jeton d'accès personnel stocké en secret GitHub, masqué dans les journaux, donné à cette seule étape ; jeton à portée limitée si le compte le permet." },
+  { id: "f6", n: 6, de: "deploiement", vers: "base", d: "M535,450 H582 V294 H620", b: [582, 380],
+    titre: "Application des migrations",
+    quand: "Après le lien, à chaque déploiement (seules les migrations nouvelles sont appliquées).",
+    outil: "npx supabase db push --remote (jamais --include-seed, jamais db reset)",
+    protocole: "PostgreSQL chiffré (TLS), par le pooler de connexions de Supabase",
+    cle: "SUPABASE_DB_PASSWORD (secret), SUPABASE_ACCESS_TOKEN (secret)",
+    protection: "Mot de passe de la base en secret GitHub, masqué dans les journaux. Le contrôle du workflow échoue si le seed ou une remise à zéro distante apparaissent." },
+  { id: "f7", n: 7, de: "deploiement", vers: "cloudflare", d: "M535,480 H600", b: [567, 480],
+    titre: "Publication de l'interface",
+    quand: "Après les migrations et la compilation (npm run build avec VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY).",
+    outil: "npx wrangler deploy (wrangler.jsonc, Worker spv-recette)",
+    protocole: "HTTPS vers l'API de Cloudflare",
+    cle: "CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID (secrets)",
+    protection: "Jeton limité à la publication de Workers, stocké en secret GitHub. Les fichiers publiés ne contiennent que des valeurs publiques (adresse et clé publique)." },
+  { id: "f8", n: 8, de: "pwa", vers: "cloudflare", d: "M960,229 H915 V440 H900", b: [915, 330],
+    titre: "Chargement de l'application",
+    quand: "À chaque ouverture (navigateur ou PWA installée) et à chaque changement d'écran.",
+    outil: "Requêtes HTTPS du navigateur (GET index.html, assets/…, manifeste)",
+    protocole: "HTTPS",
+    cle: "Aucune : fichiers publics",
+    protection: "Chiffrement HTTPS. Aucune donnée utilisateur chez Cloudflare. index.html revérifié à chaque fois (no-cache) ; toute adresse renvoie index.html." },
+  { id: "f9", n: 9, de: "sw", vers: "cloudflare", d: "M960,359 H930 V480 H900", b: [930, 420],
+    titre: "Mise à jour du service worker",
+    quand: "À l'ouverture de l'application : le navigateur revérifie sw.js.",
+    outil: "Service worker (vite-plugin-pwa, registerType: autoUpdate)",
+    protocole: "HTTPS",
+    cle: "Aucune",
+    protection: "sw.js servi en no-cache : une nouvelle version est détectée tout de suite, téléchargée puis activée ; elle s'affiche à la réouverture. Les anciens caches sont supprimés." },
+  { id: "f10", n: 10, de: "navigateur", vers: "auth", d: "M960,90 H880", b: [905, 90],
+    titre: "Authentification",
+    quand: "Connexion, rafraîchissement de la session, demande de lien de réinitialisation, nouveau mot de passe.",
+    outil: "supabase-js depuis le navigateur (auth.signInWithPassword, auth.resetPasswordForEmail…)",
+    protocole: "HTTPS vers https://xxxx.supabase.co/auth/v1",
+    cle: "VITE_SUPABASE_ANON_KEY (clé publique) + mot de passe de l'utilisateur",
+    protection: "Clé publique seule insuffisante : il faut un compte (inscription publique désactivée) et son mot de passe ; limitation du nombre d'essais par Supabase ; sessions de courte durée." },
+  { id: "f11", n: 11, de: "navigateur", vers: "api", d: "M960,115 H920 V188 H880", b: [920, 152],
+    titre: "Lectures et écritures des données",
+    quand: "À chaque écran : activités, référentiel, paramètres, administration.",
+    outil: "supabase-js depuis le navigateur (requêtes REST, TanStack Query)",
+    protocole: "HTTPS vers https://xxxx.supabase.co/rest/v1",
+    cle: "VITE_SUPABASE_ANON_KEY (en-tête apikey) + jeton de session de l'utilisateur (Authorization)",
+    protection: "Clé publique + session de l'utilisateur + RLS : la base ne renvoie et n'accepte que les lignes autorisées à cet utilisateur ; écritures du référentiel réservées à l'administrateur." },
+  { id: "f12", n: 12, de: "api", vers: "base", d: "M750,218 V258", b: [750, 238], interne: true,
+    titre: "Requête SQL sous l'identité de l'utilisateur",
+    quand: "Pour chaque requête de l'API.",
+    outil: "PostgREST (interne à Supabase)",
+    protocole: "PostgreSQL, à l'intérieur de Supabase",
+    cle: "Rôle authenticated + identifiant de l'utilisateur tiré de sa session",
+    protection: "Row Level Security : isolation par utilisateur appliquée par la base elle-même ; aucun droit pour le rôle anon (D-009)." },
+  { id: "f13", n: 13, de: "auth", vers: "navigateur", d: "M750,68 V10 H1062 V68", b: [900, 10],
+    titre: "E-mail de réinitialisation",
+    quand: "Après « Mot de passe oublié » ou « Changer le mot de passe ».",
+    outil: "Service d'e-mail de Supabase ; lien ouvert dans le navigateur du téléphone",
+    protocole: "E-mail (SMTP), puis HTTPS : lien vers /auth/v1/verify, qui renvoie sur l'adresse de recette",
+    cle: "Aucune clé : lien à usage unique",
+    protection: "Lien à usage unique et de durée limitée ; retour accepté seulement vers une adresse listée dans les Redirect URLs (adresse Cloudflare). Envoi limité à quelques e-mails par heure." },
+];
+
+const SECRETS = [
+  { nom: "SUPABASE_ACCESS_TOKEN", nature: "secret",
+    sert: "Jeton d'accès personnel au compte Supabase : autorise supabase link et supabase db push.",
+    par: "Job « deploiement » (étapes lien et migrations)",
+    stocke: "Secret du dépôt GitHub",
+    fuite: "Accès à la gestion des projets du compte Supabase (schéma, réglages, clés). Le révoquer immédiatement.",
+    renouveler: "Supabase › Account › Access Tokens : générer un nouveau jeton, remplacer le secret, révoquer l'ancien." },
+  { nom: "SUPABASE_DB_PASSWORD", nature: "secret",
+    sert: "Mot de passe de la base de recette, pour appliquer les migrations.",
+    par: "Job « deploiement » (lien et migrations)",
+    stocke: "Secret du dépôt GitHub",
+    fuite: "Accès direct et complet à la base de recette, sans RLS. Le changer immédiatement.",
+    renouveler: "Supabase › Project Settings › Database › Reset database password, puis remplacer le secret." },
+  { nom: "SUPABASE_PROJECT_REF", nature: "secret",
+    sert: "Identifiant du projet Supabase de recette, pour supabase link.",
+    par: "Job « deploiement » (lien)",
+    stocke: "Secret du dépôt GitHub (par prudence)",
+    fuite: "Aucun accès à lui seul : il figure déjà dans l'adresse de l'API (https://xxxx.supabase.co).",
+    renouveler: "Sans objet (lié au projet) ; à changer seulement si un nouveau projet est créé." },
+  { nom: "CLOUDFLARE_API_TOKEN", nature: "secret",
+    sert: "Jeton API Cloudflare limité à la publication de Workers.",
+    par: "Job « deploiement » (publication)",
+    stocke: "Secret du dépôt GitHub",
+    fuite: "Publication d'une autre interface à l'adresse de recette (page piégée pouvant capter des mots de passe). Le révoquer immédiatement.",
+    renouveler: "Cloudflare › My Profile › API Tokens : Roll (ou nouveau jeton « Edit Cloudflare Workers »), remplacer le secret." },
+  { nom: "CLOUDFLARE_ACCOUNT_ID", nature: "secret",
+    sert: "Identifiant du compte Cloudflare où publier le Worker.",
+    par: "Job « deploiement » (publication)",
+    stocke: "Secret du dépôt GitHub (par prudence)",
+    fuite: "Aucun accès à lui seul.",
+    renouveler: "Sans objet (lié au compte)." },
+  { nom: "VITE_SUPABASE_URL", nature: "public",
+    sert: "Adresse de l'API Supabase de recette, incluse dans l'application compilée.",
+    par: "Job « deploiement » (build) ; navigateur du téléphone",
+    stocke: "Variable du dépôt GitHub ; visible dans les fichiers servis",
+    fuite: "Sans conséquence : elle est publique par nature.",
+    renouveler: "Seulement si le projet change : modifier la variable, relancer le workflow." },
+  { nom: "VITE_SUPABASE_ANON_KEY", nature: "public",
+    sert: "Clé publique (publishable) de la recette, envoyée avec chaque requête du navigateur.",
+    par: "Job « deploiement » (build) ; navigateur du téléphone",
+    stocke: "Variable du dépôt GitHub ; visible dans les fichiers servis",
+    fuite: "Sans conséquence à elle seule : sans compte ni session, la RLS ne laisse rien lire ni écrire, et l'inscription publique est désactivée.",
+    renouveler: "Supabase › Project Settings › API Keys : nouvelle clé publishable, modifier la variable, relancer le workflow, supprimer l'ancienne clé." },
+  { nom: "GITHUB_TOKEN", nature: "auto",
+    sert: "Jeton fourni automatiquement par GitHub à chaque exécution (récupération du dépôt).",
+    par: "Les deux jobs",
+    stocke: "Créé par GitHub pour l'exécution, puis expiré",
+    fuite: "Lecture seule du dépôt (permissions: contents: read), pendant la durée de l'exécution.",
+    renouveler: "Automatique à chaque exécution." },
+];
+
+// Déroulé d'une mise à jour : étapes communes, puis branche réussite ou échec.
+const ETAPES_COMMUNES = [
+  { titre: "Fusion dans main", noeuds: ["poste", "depot"], flux: ["f1"],
+    texte: "Le porteur ou Claude Code fusionne une branche dans main et pousse (git push), après les contrôles locaux (D-025)." },
+  { titre: "Déclenchement du workflow", noeuds: ["depot", "actions", "controles"], flux: ["f2"],
+    texte: "GitHub détecte la mise à jour de main et lance le workflow « Recette ». Une exécution plus ancienne encore en cours est annulée." },
+  { titre: "Contrôles sans base", noeuds: ["controles"], flux: [],
+    texte: "Job « controles », sans aucun secret : npm ci, lint, build, tests unitaires (dont le contrôle du workflow lui-même)." },
+  { titre: "Tests contre le Supabase local", noeuds: ["controles", "local"], flux: ["f3"],
+    texte: "Supabase local démarré dans le job, base recréée avec le seed (db reset), puis tests RLS et tests de parcours Playwright, en format ordinateur et téléphone." },
+];
+const ETAPES_REUSSITE = [
+  { titre: "Contrôles réussis", noeuds: ["controles", "deploiement"], flux: ["f4"],
+    texte: "Tout est vert : le job « deploiement » démarre (needs: controles). Le Supabase local et sa machine sont détruits." },
+  { titre: "Lien avec la recette", noeuds: ["deploiement", "supabase"], flux: ["f5"],
+    texte: "supabase link avec SUPABASE_ACCESS_TOKEN et SUPABASE_PROJECT_REF : la CLI vise le projet de recette." },
+  { titre: "Migrations", noeuds: ["deploiement", "base"], flux: ["f6"],
+    texte: "supabase db push --remote avec SUPABASE_DB_PASSWORD : seules les nouvelles migrations sont appliquées. Jamais le seed, jamais de remise à zéro." },
+  { titre: "Compilation pour la recette", noeuds: ["deploiement"], flux: [],
+    texte: "npm run build avec VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY (variables publiques) : l'interface compilée vise la recette." },
+  { titre: "Publication sur Cloudflare", noeuds: ["deploiement", "cloudflare"], flux: ["f7"],
+    texte: "npx wrangler deploy avec CLOUDFLARE_API_TOKEN : la nouvelle version est en ligne à l'adresse de recette en quelques secondes." },
+  { titre: "Ouverture sur le téléphone", noeuds: ["pwa", "navigateur", "cloudflare"], flux: ["f8"],
+    texte: "À l'ouverture, le navigateur revérifie index.html (no-cache) auprès de Cloudflare ; les fichiers de assets/ déjà connus viennent du cache." },
+  { titre: "Mise à jour du service worker", noeuds: ["sw", "cloudflare"], flux: ["f9"],
+    texte: "Le service worker voit que sw.js a changé : il télécharge la nouvelle version et l'active seul (autoUpdate). Elle s'affiche à la réouverture de l'application." },
+  { titre: "Utilisation", noeuds: ["navigateur", "auth", "api", "base"], flux: ["f10", "f11", "f12"],
+    texte: "Connexion puis lectures et écritures : clé publique + session de l'utilisateur + RLS. Les données ne sont jamais mises en cache sur le téléphone." },
+];
+const ETAPES_ECHEC = [
+  { titre: "Échec d'un test", noeuds: ["controles"], flux: [], bloque: ["f4"], echec: ["controles"],
+    texte: "Une étape de « controles » échoue (par exemple un test de parcours). Le job s'arrête ; le rapport Playwright est joint à l'exécution." },
+  { titre: "Rien n'est publié", noeuds: ["supabase", "base", "cloudflare", "telephone"], flux: [], bloque: ["f4"], echec: ["deploiement"], contexte: ["deploiement"],
+    texte: "Le job « deploiement » ne démarre pas : ni migration, ni publication. La base de recette, l'interface et le téléphone restent sur la version précédente." },
+  { titre: "Correction", noeuds: ["poste", "depot"], flux: ["f1"], bloque: [],
+    texte: "Diagnostic à partir du journal et du rapport, correction sur une branche fix/…, contrôles locaux, fusion : la chaîne repart du début. Les contrôles ne sont jamais contournés." },
+];
+
+// ---------------------------------------------------------------------------
+// Dessin du schéma
+// ---------------------------------------------------------------------------
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("schema");
+const coucheNoeuds = document.getElementById("couche-noeuds");
+const coucheFlux = document.getElementById("couche-flux");
+const detail = document.getElementById("detail");
+const elements = new Map();
+
+function el(nom, attributs, parent) {
+  const e = document.createElementNS(NS, nom);
+  for (const [k, v] of Object.entries(attributs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function texteSvg(parent, x, y, classe, contenu) {
+  const t = el("text", { x, y, class: classe }, parent);
+  t.textContent = contenu;
+  return t;
+}
+function rendreCliquable(g, libelle, action) {
+  g.classList.add("cliquable");
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("role", "button");
+  g.setAttribute("aria-label", libelle);
+  g.addEventListener("click", (ev) => { ev.stopPropagation(); action(); });
+  g.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); action(); }
+  });
+}
+
+for (const n of NOEUDS) {
+  const g = el("g", { class: `noeud ${n.type} ${n.classe}`, "data-id": n.id }, coucheNoeuds);
+  el("rect", { x: n.x, y: n.y, width: n.l, height: n.h, rx: n.type === "groupe" ? 12 : 8 }, g);
+  if (n.type === "groupe") {
+    texteSvg(g, n.x + 12, n.y + 22, "titre", n.titre);
+    texteSvg(g, n.x + 12, n.y + 39, "sous", n.sous);
+    (n.lignes || []).forEach((l, i) => texteSvg(g, n.x + 12, n.y + 64 + i * 19, "sous", l));
+  } else {
+    texteSvg(g, n.x + 12, n.y + 25, "titre", n.titre);
+    texteSvg(g, n.x + 12, n.y + 44, "sous", n.sous);
+    (n.lignes || []).forEach((l, i) => texteSvg(g, n.x + 12, n.y + 66 + i * 17, "sous", l));
+  }
+  rendreCliquable(g, `Brique : ${n.titre}`, () => afficherNoeud(n));
+  elements.set(n.id, g);
+}
+
+const listeFlux = document.getElementById("liste-flux");
+for (const f of FLUX) {
+  const g = el("g", { class: "flux" + (f.interne ? " interne" : ""), "data-id": f.id }, coucheFlux);
+  el("path", { d: f.d, class: "zone" }, g);
+  el("path", { d: f.d, class: "trait", "marker-end": "url(#pointe)" }, g);
+  el("circle", { cx: f.b[0], cy: f.b[1], r: 11 }, g);
+  texteSvg(g, f.b[0], f.b[1] + 0.5, "", String(f.n));
+  const de = NOEUDS.find((n) => n.id === f.de).titre;
+  const vers = NOEUDS.find((n) => n.id === f.vers).titre;
+  rendreCliquable(g, `Flux ${f.n} : ${f.titre} (${de} vers ${vers})`, () => afficherFlux(f));
+  elements.set(f.id, g);
+
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.flux = f.id;
+  b.setAttribute("aria-pressed", "false");
+  b.innerHTML = `<span class="pastille">${f.n}</span><span><strong></strong><br><span class="note"></span></span>`;
+  b.querySelector("strong").textContent = f.titre;
+  b.querySelector(".note").textContent = `${de} → ${vers}`;
+  b.addEventListener("click", () => afficherFlux(f));
+  li.appendChild(b);
+  listeFlux.appendChild(li);
+}
+
+// ---------------------------------------------------------------------------
+// Panneau de détail
+// ---------------------------------------------------------------------------
+function ligne(dl, terme, valeur, classe) {
+  const dt = document.createElement("dt");
+  dt.textContent = terme;
+  const dd = document.createElement("dd");
+  dd.textContent = valeur;
+  if (classe) dd.className = classe;
+  dl.append(dt, dd);
+}
+function selectionner(id) {
+  document.querySelectorAll(".choisi").forEach((e) => e.classList.remove("choisi"));
+  document.querySelectorAll("#liste-flux button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.flux === id)));
+  const e = elements.get(id);
+  if (e) e.classList.add("choisi");
+}
+function afficherNoeud(n) {
+  selectionner(n.id);
+  detail.replaceChildren();
+  const type = document.createElement("p");
+  type.className = "type";
+  type.textContent = n.type === "groupe" ? "Ensemble" : "Brique";
+  const h = document.createElement("h3");
+  h.textContent = n.titre;
+  const dl = document.createElement("dl");
+  ligne(dl, "Rôle", n.role);
+  ligne(dl, "Mis en place par", n.qui);
+  ligne(dl, "Contenu", n.contenu);
+  detail.append(type, h, dl);
+}
+function afficherFlux(f) {
+  selectionner(f.id);
+  detail.replaceChildren();
+  const de = NOEUDS.find((n) => n.id === f.de).titre;
+  const vers = NOEUDS.find((n) => n.id === f.vers).titre;
+  const type = document.createElement("p");
+  type.className = "type";
+  type.textContent = `Flux ${f.n}`;
+  const h = document.createElement("h3");
+  h.textContent = f.titre;
+  const dl = document.createElement("dl");
+  ligne(dl, "Qui appelle qui", `${de} → ${vers}`);
+  ligne(dl, "Quand", f.quand);
+  ligne(dl, "Outil", f.outil);
+  ligne(dl, "Protocole", f.protocole);
+  ligne(dl, "Secret ou clé (nom)", f.cle);
+  ligne(dl, "Ce qui protège les données", f.protection, "protection");
+  detail.append(type, h, dl);
+}
+svg.addEventListener("click", () => {
+  if (!svg.classList.contains("deroule")) {
+    selectionner(null);
+    detail.innerHTML = '<p class="vide">Choisir une brique ou une flèche du schéma, ou lancer le déroulé.</p>';
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Tableau des secrets
+// ---------------------------------------------------------------------------
+const corps = document.getElementById("corps-secrets");
+const LIBELLES_NATURE = { secret: "secret", public: "public", auto: "automatique" };
+for (const s of SECRETS) {
+  const tr = document.createElement("tr");
+  const cellules = [
+    ["Nom", null],
+    ["À quoi il sert", s.sert],
+    ["Utilisé par", s.par],
+    ["Stocké", s.stocke],
+    ["Nature", null],
+    ["S'il fuit", s.fuite],
+    ["Renouveler", s.renouveler],
+  ];
+  for (const [libelle, valeur] of cellules) {
+    const td = document.createElement("td");
+    td.dataset.libelle = libelle;
+    if (libelle === "Nom") {
+      const c = document.createElement("code");
+      c.textContent = s.nom;
+      td.appendChild(c);
+    } else if (libelle === "Nature") {
+      const sp = document.createElement("span");
+      sp.className = `etiquette ${s.nature}`;
+      sp.textContent = LIBELLES_NATURE[s.nature];
+      td.appendChild(sp);
+    } else {
+      td.textContent = valeur;
+    }
+    tr.appendChild(td);
+  }
+  corps.appendChild(tr);
+}
+
+// ---------------------------------------------------------------------------
+// Déroulé d'une mise à jour
+// ---------------------------------------------------------------------------
+let scenario = "reussite";
+let indice = -1;
+let minuterie = null;
+const DUREE_ETAPE = 3800;
+const zoneEtape = document.getElementById("etape");
+const progression = document.getElementById("progression");
+const bLecture = document.getElementById("b-lecture");
+const bPrecedent = document.getElementById("b-precedent");
+const bSuivant = document.getElementById("b-suivant");
+const cadre = document.getElementById("cadre");
+
+function etapes() {
+  return ETAPES_COMMUNES.concat(scenario === "reussite" ? ETAPES_REUSSITE : ETAPES_ECHEC);
+}
+function nettoyerDeroule() {
+  svg.classList.remove("deroule");
+  for (const e of elements.values()) e.classList.remove("actif", "bloque", "en-echec", "contexte");
+}
+function afficherEtape() {
+  const liste = etapes();
+  nettoyerDeroule();
+  progression.replaceChildren();
+  progression.classList.toggle("echec", scenario === "echec" && indice >= ETAPES_COMMUNES.length);
+  liste.forEach((_, i) => {
+    const s = document.createElement("span");
+    if (i <= indice) s.className = "fait";
+    progression.appendChild(s);
+  });
+  bPrecedent.disabled = indice <= 0;
+  bSuivant.disabled = indice >= liste.length - 1;
+  zoneEtape.hidden = indice < 0;
+  progression.hidden = indice < 0;
+  if (indice < 0) return;
+  selectionner(null);
+  detail.innerHTML = '<p class="vide">Pendant le déroulé, cliquer sur une brique ou une flèche affiche ici son détail.</p>';
+  const e = liste[indice];
+  svg.classList.add("deroule");
+  // Les groupes qui contiennent une brique active restent visibles.
+  const parents = { local: "controles", controles: "actions", deploiement: "actions", auth: "supabase", api: "supabase", base: "supabase", navigateur: "telephone", pwa: "telephone", sw: "telephone" };
+  for (const id of e.noeuds) {
+    elements.get(id)?.classList.add("actif");
+    let p = parents[id];
+    while (p) { elements.get(p)?.classList.add("contexte"); p = parents[p]; }
+  }
+  for (const id of e.contexte || []) elements.get(id)?.classList.add("contexte");
+  for (const id of e.flux) elements.get(id)?.classList.add("actif");
+  for (const id of e.bloque || []) elements.get(id)?.classList.add("bloque");
+  for (const id of e.echec || []) elements.get(id)?.classList.add("en-echec");
+
+  const enEchec = scenario === "echec" && indice >= ETAPES_COMMUNES.length;
+  zoneEtape.className = "etape" + (enEchec ? " echec" : "");
+  zoneEtape.replaceChildren();
+  const num = document.createElement("p");
+  num.className = "numero";
+  num.textContent = `Étape ${indice + 1} sur ${liste.length}` + (enEchec ? " · branche « échec des tests »" : "");
+  const h = document.createElement("h3");
+  h.textContent = e.titre;
+  const p = document.createElement("p");
+  p.textContent = e.texte;
+  zoneEtape.append(num, h, p);
+
+  // Sur un écran étroit, faire défiler le schéma jusqu'à la zone active.
+  const cible = elements.get(e.flux[0] || e.noeuds[0]);
+  if (cible && cadre.scrollWidth > cadre.clientWidth) {
+    const boite = cible.getBBox();
+    const echelle = cadre.scrollWidth / 1200;
+    const centre = (boite.x + boite.width / 2) * echelle;
+    cadre.scrollTo({ left: Math.max(0, centre - cadre.clientWidth / 2), behavior: "smooth" });
+  }
+}
+function arreterLecture() {
+  clearInterval(minuterie);
+  minuterie = null;
+  bLecture.textContent = "▶ Lecture";
+}
+function avancer() {
+  if (indice < etapes().length - 1) { indice++; afficherEtape(); }
+  else arreterLecture();
+}
+bLecture.addEventListener("click", () => {
+  if (minuterie) { arreterLecture(); return; }
+  if (indice >= etapes().length - 1) indice = -1;
+  avancer();
+  minuterie = setInterval(avancer, DUREE_ETAPE);
+  bLecture.textContent = "❚❚ Pause";
+});
+bSuivant.addEventListener("click", () => { arreterLecture(); avancer(); });
+bPrecedent.addEventListener("click", () => { arreterLecture(); if (indice > 0) { indice--; afficherEtape(); } });
+document.getElementById("b-arret").addEventListener("click", () => {
+  arreterLecture();
+  indice = -1;
+  afficherEtape();
+  detail.innerHTML = '<p class="vide">Choisir une brique ou une flèche du schéma, ou lancer le déroulé.</p>';
+});
+document.querySelectorAll("[data-scenario]").forEach((b) => b.addEventListener("click", () => {
+  scenario = b.dataset.scenario;
+  document.querySelectorAll("[data-scenario]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  // Garder la position dans les étapes communes, sinon revenir à la fin de celles-ci.
+  if (indice >= ETAPES_COMMUNES.length) indice = ETAPES_COMMUNES.length - 1;
+  afficherEtape();
+}));
+afficherEtape();
+
+// ---------------------------------------------------------------------------
+// Thème (choix gardé dans le navigateur si possible)
+// ---------------------------------------------------------------------------
+function appliquerTheme(choix) {
+  if (choix === "auto") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", choix);
+  document.querySelectorAll("[data-theme-choix]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeChoix === choix)));
+}
+let themeInitial = "auto";
+try { themeInitial = localStorage.getItem("architecture-recette-theme") || "auto"; } catch (_) { /* stockage indisponible */ }
+appliquerTheme(themeInitial);
+document.querySelectorAll("[data-theme-choix]").forEach((b) => b.addEventListener("click", () => {
+  appliquerTheme(b.dataset.themeChoix);
+  try { localStorage.setItem("architecture-recette-theme", b.dataset.themeChoix); } catch (_) { /* stockage indisponible */ }
+}));
+</script>
+</body>
+</html>
