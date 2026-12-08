@@ -573,7 +573,7 @@
   - Écrans provisoires : `/admin/taux` et la section « Taux de mon grade » de Paramètres affichent « Écran en cours de refonte. » ; les fonctions d'affichage et de saisie de l'ancienne grille (taux d'un couple, textes « €/h depuis le… », lecture du champ « Taux », choix du grade de la grille) sont retirées.
   - Tests : les tests existants utilisent des coefficients de test fictifs (A 0,6, B 1,2, C 0,9, D 0,5, ASTREINTE 0,1, tarif de base 20,00 €/h), choisis pour des taux effectifs ronds ; les scénarios du règlement (`src/engine/reglement.test.ts`) utilisent les coefficients du règlement et un tarif de base fictif de 10,00 €/h. Les parcours e2e placent les interventions de jour un jour ordinaire du mois en cours (`jourOrdinaireDuMois`), pour rester justes quel que soit le mois ; les tests RLS créent leurs coefficients à des dates d'effet de 1901 et 1902, propres à chaque fichier.
 - **Conséquences** : `supabase/migrations/20261201120000_tarifs_reglement.sql`, `supabase/seed.sql`, `src/engine/` (`feries.ts`, `tranches.ts`, `remuneration.ts`, `codes-tarif.ts`, `taux.ts`, `index.ts`, `regroupement.ts`, `types.ts`), `src/data/`, `src/hooks/`, `src/features/admin/`, `src/features/parametres/`, `src/types/database.ts`, `tests/`, `README.md`. Impact métier : répartition du montant entre les codes de tarif ; effacement du code de tarif d'une nature qui devient astreinte ou intervention.
-- **Statut** : à valider ; modifiée par D-044, D-045 et D-046
+- **Statut** : validée par le porteur dans le projet Claude le 08/12/2026 ; modifiée par D-044, D-045 et D-046. Répartition du montant entre les codes de tarif : sans objet depuis D-044 et D-047. Effacement du code de tarif d'une nature qui devient astreinte ou intervention : validé (D-041).
 
 ## D-044 — Durée payée, placement du temps ajouté et arrondi des interventions
 - **Date** : 06/12/2026
@@ -611,6 +611,21 @@
   - Inchangé : la ventilation des durées d'astreinte par période (D-033) reste calculée en minutes exactes pour les restitutions ; les natures à taux fixe gardent la durée réelle en minutes et un arrondi unique (points à réexaminer).
 - **Conséquences** : moteur (astreintes) et tests ; cahier des charges v1.24 (sections 3.4, 3.5, 9). Remplace l'arrondi unique en minutes exactes de D-040 et D-043 pour les astreintes.
 - **Statut** : intégrée au cahier des charges v1.24
+
+## D-047 — Choix techniques de l'étape 3.7 (calcul aligné sur l'état des indemnités du SDIS)
+- **Date** : 06/12/2026
+- **Origine** : Claude Code
+- **Contexte** : étape 3.7, application de D-044 (fin payée, découpage sur la plage payée, arrondi par code), D-045 (déduction par la plage payée) et D-046 (durées d'astreinte en centièmes d'heure) dans le moteur (`src/engine/`).
+- **Décision** :
+  - Nouvelles valeurs ajoutées au résultat du moteur, sans rien changer d'autre :
+    - `finPayee` : heure de fin payée (vide hors intervention) ;
+    - `centiemesAstreinte` : durées déclarée, déduite et nette en centièmes d'heure (vide hors astreinte) ;
+    - `DetailTarif.centiemes` : centièmes payés par code pour une intervention, durée nette pour une astreinte, vide pour le taux fixe.
+    Les écrans ne changent pas.
+  - Les durées d'astreinte en minutes (affichage, totaux, ventilation par période de D-033) utilisent elles aussi la plage payée des interventions, mais en minutes exactes, pour rester cohérentes avec la déduction.
+  - La répartition « au plus fort reste » de D-043 n'a plus d'effet (chaque code d'intervention est arrondi séparément ; une astreinte ou une nature à taux fixe n'a qu'un code). Elle reste dans le code, sans effet ; le point « à valider » correspondant de D-043 ne se pose plus.
+- **Conséquences** : `src/engine/types.ts`, `index.ts`, `astreintes.ts`, `tranches.ts`, `remuneration.ts` et leurs tests. Écarts visibles : les durées restent affichées en minutes exactes alors que le paiement porte sur des centièmes (ex. 827 min affichées « 13 h 47 », astreinte payée 13,78 h) ; une intervention de 45 min sur une astreinte affiche « déduite 1 h 00 ». Aucun écran n'affiche encore le détail par code.
+- **Statut** : validée par le porteur dans le projet Claude le 08/12/2026. Le code de la répartition « au plus fort reste », devenu sans effet, sera retiré à la prochaine étape de développement.
 
 ## D-048 — Environnement de recette et déploiement continu
 - **Date** : 08/12/2026
