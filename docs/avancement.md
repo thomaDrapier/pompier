@@ -2,10 +2,10 @@
 
 > Point de reprise de toute nouvelle conversation (projet Claude ou Claude Code) : lire « État actuel », puis la fin du journal. « État actuel » est réécrit à chaque mise à jour ; le journal ne fait que s'allonger
 
-## État actuel (mis à jour le 06/12/2026)
+## État actuel (mis à jour le 08/12/2026)
 - **En cours** : aucune étape.
-- **Dernière étape terminée** : J3 · étape 3.7 — moteur de calcul aligné sur l'état des indemnités du SDIS (D-044 à D-046), tous les tests au vert.
-- **Prochaine action** : projet Claude : corriger 6,11 € en 6,12 € dans la consigne de l'étape 3.7 et valider D-047 (proposée par Claude Code) ; puis spécifications des écrans v1.4 dans le projet Claude (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
+- **Dernière étape terminée** : D-048 — environnement de recette et déploiement continu consignée (cahier des charges v1.25).
+- **Prochaine action** : mise en place de la recette (consigne feat/recette-ci) ; puis, dans le projet Claude, les points déjà listés : corriger 6,11 € en 6,12 € dans la consigne de l'étape 3.7, valider D-047 (proposée par Claude Code), spécifications des écrans v1.4 (écrans « Grille de taux » et « Taux de mon grade », champ « code de tarif » des natures, détail des montants par tarif).
 - **En attente** :
   - D-047 (choix techniques de l'étape 3.7) proposée au porteur, à consigner dans une branche docs/… après accord.
   - Choix techniques à impact métier de l'étape 3.6, au statut « à valider » dans D-043 (répartition du montant entre les codes de tarif, effacement du code de tarif quand une nature devient astreinte ou intervention).
@@ -17,11 +17,16 @@
   - J4 : garantir que le seed et ses comptes de test (`demo@example.com` et l'administrateur `admin@example.com`) ne sont jamais appliqués en production.
   - J4 : l'hébergeur statique doit renvoyer index.html pour toute adresse (routage côté navigateur).
   - Désactiver l'inscription publique en production (J4) : `enable_signup` est gardé actif en local, car les tests créent leurs comptes par signUp.
-  - Intégration continue GitHub Actions à envisager (lint, build, tests).
+  - Intégration continue : mise en place avec la recette (D-048).
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
-- **Branches ouvertes** : aucune (docs/d044-d046-calcul-sdis et feat/j3-7-calcul-sdis fusionnées dans main le 06/12/2026, à la demande du porteur).
+- **Branches ouvertes** : aucune (docs/d048-recette fusionnée dans main le 08/12/2026).
 
 ## Journal
+
+### 08/12/2026 — Décision : environnement de recette et déploiement continu
+- **Fait** : D-048 consignée : trois environnements (local avec seed et comptes fictifs ; recette sur le projet Supabase `svp-recette-project`, sans seed ; production créée au J4) ; interface hébergée sur Cloudflare (Workers avec fichiers statiques, mode application d'une seule page) ; à chaque mise à jour de `main`, GitHub Actions exécute les contrôles de D-025, puis seulement s'ils réussissent applique les migrations à la recette (`supabase db push`, jamais le seed) et publie l'interface sur Cloudflare ; intégration Git de Cloudflare non utilisée ; secrets et variables au niveau du dépôt, clé `service_role` jamais utilisée ; inscription publique désactivée en recette ; `index.html` et service worker sans cache durable ; page `docs/architecture-recette.html` prévue. Cahier des charges v1.25 (sections 6, 6.2, 6.3, 10, 11 et 13 ; point ouvert « test sur smartphone » tranché). Le numéro D-047 reste réservé à la décision technique de l'étape 3.7 (non consignée). `CLAUDE.md` inchangé. Documentation uniquement, aucun code modifié.
+- **Branche** : docs/d048-recette
+- **Décisions liées** : D-025, D-048
 
 ### 06/12/2026 — J3 · étape 3.7 terminée : calcul aligné sur l'état des indemnités du SDIS
 - **Fait** : `src/engine/tranches.ts` : `plagePayeeIntervention` (fin payée = début + durée payée, sur les instants) ; `minutesIntervention` découpe la plage payée aux limites 7 h / 22 h (minutes payées par code), les minutes réelles restent celles de la plage réelle ; le temps ajouté n'est plus affecté au code de début. `src/engine/remuneration.ts` : `centiemesDHeure` (⌊(min × 100 + 30) / 60⌋, aucun cas d'égalité possible) et `montantDesCentiemes` (⌊(c × centimes/h × dix-millièmes + 500 000) / 1 000 000⌋, en BigInt) ; `calculerMontant` (arrondi unique) ne sert plus qu'au taux fixe. `src/engine/astreintes.ts` : `centiemesAstreinte` (déclarée, chaque morceau continu déduit arrondi, nette ≥ 0). `src/engine/index.ts` : B contient la plage payée des interventions (même en « taux manquant ») ; montant d'une intervention = somme des codes arrondis ; montant d'une astreinte sur la nette en centièmes. `src/engine/types.ts` : `ResultatActivite.finPayee` et `centiemesAstreinte`, `DetailTarif.centiemes`. Tests : cas de référence SDIS (8 interventions, 8 cas d'astreinte), cas limites de 3.4 et tests des nouvelles fonctions dans `reglement.test.ts`, `astreintes.test.ts`, `remuneration.test.ts`, `tranches.test.ts` ; exemple de référence ramené à 3 h 00 (`index.test.ts`, `regroupement.test.ts`, parcours e2e a d'`activites.spec.ts` : déduite 1 h 00, 2,70 €, total 12,70 €). `npm run test` (431), `npm run test:rls` (93), `npm run test:e2e` (102), `npm run lint` (2 avertissements préexistants de shadcn/ui) et `npm run build` sans erreur. README inchangé (la règle n'y figure pas).

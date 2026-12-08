@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.24 |
-| **Date** | 06/12/2026 |
+| **Version** | 1.25 |
+| **Date** | 08/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
 | **Destinataire** | Projet de développement (projet Claude et Claude Code) |
@@ -310,6 +310,7 @@ flowchart TB
 | Navigation | React Router | Routeur le plus répandu et documenté : associe chaque adresse à un écran et gère le bouton « retour » (D-013). |
 | Dates | date-fns (ou Temporal), fuseau Europe/Paris | Gestion fiable du changement d'heure. |
 | Tests | Vitest (unitaires), Playwright (parcours) | Couverture du moteur de calcul et des écrans clés. |
+| Hébergement de l'interface | Cloudflare, en Workers avec fichiers statiques, mode application d'une seule page (D-048) | Toute adresse renvoie `index.html`, ce qui permet le routage côté navigateur ; publication par GitHub Actions seulement après réussite des contrôles (6.3). |
 
 **Où faire les calculs :** la logique de déduction des astreintes et de résolution des taux est écrite une seule fois dans un module TypeScript testé, utilisé par l'application ; les agrégats (semaine, mois) sont calculés à partir de ses résultats. Alternative à étudier : vues SQL pour les agrégats mensuels si les volumes augmentent.
 
@@ -335,7 +336,7 @@ flowchart TB
 - **Sauvegarde :** export complet de la base (outil pg_dump ou commande d'export de la CLI Supabase), planifié sur le poste de l'administrateur, au minimum chaque semaine ; conservation de plusieurs versions successives (par exemple les 8 dernières) ; idéalement une seconde copie sur un autre support. L'export compte dans le trafic sortant, de façon négligeable ici.
 - **Test de restauration :** vérifier à chaque jalon qu'une sauvegarde se restaure correctement sur une base vide.
 - **Mise en pause :** un projet gratuit sans activité pendant une semaine est mis en pause et doit être relancé manuellement. Parade : une requête planifiée quotidienne très légère (par exemple une tâche GitHub Actions) ; à défaut, passage à l'offre payante.
-- **Hébergement de l'interface :** les fichiers de la PWA sont servis par un hébergeur statique gratuit (Cloudflare Pages, Netlify, GitHub Pages…), à confirmer au déploiement.
+- **Hébergement de l'interface :** les fichiers de la PWA sont servis par Cloudflare, en Workers avec fichiers statiques, en mode application d'une seule page : toute adresse renvoie `index.html` (D-048). `index.html` et le service worker ne sont jamais mis en cache durablement par l'hébergeur.
 - **Taille de la base :** la surveiller dans le tableau de bord Supabase ; au-delà de 500 Mo, la base passe en lecture seule.
 
 ### 6.3 Environnement de développement
@@ -343,8 +344,13 @@ flowchart TB
 - **Poste de développement :** VS Code avec l'extension Claude Code, Node.js en version LTS (22 ou 24), Git, Docker Desktop.
 - **Supabase local :** la CLI Supabase est installée comme dépendance de développement du projet (npm), ce qui fige sa version. Elle lance dans Docker PostgreSQL, l'authentification, l'API, le Studio (interface web d'administration de la base) et une boîte mail de test (Mailpit) qui reçoit les e-mails de réinitialisation de mot de passe.
 - **Variables d'environnement :** `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` dans `.env.local` (non versionné, voir section 5).
-- **Test de la PWA :** le service worker n'est actif qu'après une compilation de production (`npm run build` puis `npm run preview`). L'installation sur smartphone exige le HTTPS (voir section 11).
+- **Test de la PWA :** le service worker n'est actif qu'après une compilation de production (`npm run build` puis `npm run preview`). L'installation sur smartphone exige le HTTPS : elle se teste sur l'environnement de recette (D-048, section 11).
 - **Dépôt :** l'application est à la racine du dépôt Git `pompier`, sans sous-dossier ni dépôt imbriqué.
+- **Environnements (D-048) :**
+  - local : poste de développement, Supabase local, seed et comptes fictifs ;
+  - recette : projet Supabase en ligne `svp-recette-project`, données fictives saisies à la main, aucun seed ; inscription publique désactivée, comptes de test créés par le porteur ; interface publiée sur Cloudflare ;
+  - production : créée au J4, séparée de la recette.
+- **Chaîne GitHub Actions (D-048) :** à chaque mise à jour de `main` : 1) contrôles de D-025 (lint, build, tests unitaires, tests RLS et de parcours contre un Supabase local lancé dans le job) ; 2) seulement s'ils réussissent, application des migrations à la base de recette (`supabase db push`, jamais le seed) ; 3) compilation de l'interface avec l'adresse et la clé publique de la recette, puis publication sur Cloudflare. Un échec arrête la chaîne : rien n'est publié. L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre les tests). Secrets et variables sont stockés au niveau du dépôt GitHub ; la clé secrète (`service_role`) n'est jamais utilisée. Le téléphone reçoit la nouvelle version par le service worker (mode `autoUpdate`). La page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
 
 **Structure du dépôt :**
 
@@ -508,7 +514,7 @@ flowchart LR
    - **2.2 Administration :** écrans de gestion des grades, des natures et de la grille de taux à dates d'effet, avec historique ; accès réservé à l'administrateur.
    - **2.3 Paramètres :** grade actuel et historique des grades, saisis par l'utilisateur ; consultation en lecture seule des taux de son grade.
 4. **Jalon 3 – Restitutions :** synthèses par semaine, historique mensuel, graphiques.
-5. **Jalon 4 – Mise en production :** déploiement sur l'offre gratuite Supabase, sauvegardes planifiées et test de restauration, politique de confidentialité.
+5. **Jalon 4 – Mise en production :** déploiement sur l'offre gratuite Supabase, sauvegardes planifiées et test de restauration, politique de confidentialité. L'hébergeur (Cloudflare), l'intégration continue et le déploiement automatique sont déjà en place pour la recette (D-048) ; l'environnement de production reste à créer, séparé de la recette.
 6. **Jalon 5 – Ouverture aux collègues :** gestion des utilisateurs (création, désactivation, rôle ; reportée du J2, D-017), validation des isolations de données, retours d'usage, puis améliorations de la section 4.
 
 ## 11. Points ouverts à valider
@@ -523,7 +529,7 @@ flowchart LR
 - Traitement des montants affichés (bruts, indicatifs) et information éventuelle sur leur régime fiscal et social : à vérifier auprès du SDIS, l'application n'en fait pas de calcul.
 - Revérification des limites de l'offre gratuite Supabase au moment de la mise en production.
 - Mode de création des comptes des collègues (invitation par l'administrateur recommandée).
-- Moyen de tester l'installation de la PWA sur smartphone pendant la phase de test, le HTTPS étant exigé : serveur de test auto-hébergé accessible en HTTPS, ou déploiement anticipé de l'interface sur l'hébergeur statique relié à un projet Supabase de test.
+- ~~Moyen de tester l'installation de la PWA sur smartphone pendant la phase de test, le HTTPS étant exigé~~ : tranché par D-048, le test d'installation sur smartphone se fait sur l'environnement de recette (interface sur Cloudflare reliée au projet Supabase de recette).
 
 ## 12. Consignes pour l'équipe de développement
 
@@ -590,3 +596,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.22 | 17/11/2026 | Intégration de la décision D-035 : les totaux de durées d'astreinte comptent les astreintes en « taux manquant » (accueil, écran Astreintes, liste des activités) ; le chevauchement reste exclu. Sections 3.5 et 3.8 mises à jour. |
 | 1.23 | 01/12/2026 | Intégration des décisions D-040 (règles de calcul du règlement intérieur), D-041 (tarifs de base et coefficients) et D-042 (suppression des gardes). Sections 3.3, 3.5, 3.6, 3.7, 7, 9 et 11 mises à jour. |
 | 1.24 | 06/12/2026 | Intégration des décisions D-044 (fin payée, découpage sur la plage payée, arrondi des interventions au centième d'heure puis au centime par code), D-045 (déduction des interventions par leur plage payée ; exemple de référence ramené à 3,00 h) et D-046 (durées d'astreinte en centièmes d'heure). Sections 3.4, 3.5 et 9 mises à jour. |
+| 1.25 | 08/12/2026 | Intégration de la décision D-048 : environnements local, recette et production ; Cloudflare ; déploiement continu par GitHub Actions après les contrôles. Sections 6, 6.3, 10 et 11 mises à jour. |
