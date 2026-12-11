@@ -63,6 +63,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"casernes": {
+                  Row: {
+                    "actif": boolean,"id": string,"libelle": string,"ordre": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actif"?: boolean,"id"?: string,"libelle": string,"ordre": number
+                  }
+                  Update: {
+                    "actif"?: boolean,"id"?: string,"libelle"?: string,"ordre"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"grade_base_rates": {
                   Row: {
                     "date_effet": string,"grade_id": string,"id": string,"montant_horaire": number
@@ -99,17 +113,23 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "actif": boolean,"id": string,"nom_affichage": string | null,"role": string
+                    "actif": boolean,"caserne_id": string | null,"id": string,"nom": string | null,"prenom": string | null,"role": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actif"?: boolean,"id": string,"nom_affichage"?: string | null,"role"?: string
+                    "actif"?: boolean,"caserne_id"?: string | null,"id": string,"nom"?: string | null,"prenom"?: string | null,"role"?: string
                   }
                   Update: {
-                    "actif"?: boolean,"id"?: string,"nom_affichage"?: string | null,"role"?: string
+                    "actif"?: boolean,"caserne_id"?: string | null,"id"?: string,"nom"?: string | null,"prenom"?: string | null,"role"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "profiles_caserne_id_fkey"
+      columns: ["caserne_id"]
+isOneToOne: false
+      referencedRelation: "casernes"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"tarif_coefficients": {
                   Row: {
