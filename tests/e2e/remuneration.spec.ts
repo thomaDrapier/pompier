@@ -190,7 +190,8 @@ test('f) administration : nature d’intervention, exclusion des deux cases, ind
   await page.getByRole('button', { name: 'Ajouter une nature' }).click()
   const ajout = page.getByRole('form', { name: 'Nouvelle nature' })
   await ajout.getByLabel('Libellé').fill(libelle)
-  await ajout.getByLabel('Code').fill(code)
+  // « Code » seul : le champ « Code de tarif » est aussi affiché (nature à taux fixe).
+  await ajout.getByLabel('Code', { exact: true }).fill(code)
   await ajout.getByLabel('Ordre').fill('951')
   const explication = 'Une nature ne peut pas être à la fois une astreinte et une intervention.'
   await ajout.getByLabel('Est une intervention').check()

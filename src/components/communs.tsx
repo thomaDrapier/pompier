@@ -1,4 +1,4 @@
-// Éléments communs aux écrans d'administration et de paramètres : messages,
+// Éléments communs aux écrans d'administration et du profil : messages,
 // champs et boîte de confirmation. Composants shadcn/ui par défaut, sans
 // travail graphique (D-014).
 
@@ -95,6 +95,62 @@ export function ChampTexte({
   )
 }
 
+/** Une option d'une liste déroulante. */
+export interface OptionListe {
+  valeur: string
+  libelle: string
+}
+
+/**
+ * Liste déroulante native (grade, caserne, code de tarif), avec son libellé et
+ * son erreur. Tant qu'aucune valeur n'est choisie, l'option vide `invite`
+ * (« Choisir… ») est proposée.
+ */
+export function ChampListe({
+  libelle,
+  valeur,
+  options,
+  onChange,
+  erreur,
+  invite = 'Choisir…',
+  desactive = false,
+  idDescription,
+}: {
+  libelle: string
+  valeur: string
+  options: readonly OptionListe[]
+  onChange: (valeur: string) => void
+  erreur?: string
+  invite?: string
+  desactive?: boolean
+  /** Identifiant d'une explication liée au champ (aria-describedby). */
+  idDescription?: string
+}) {
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id}>{libelle}</Label>
+      <select
+        id={id}
+        className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-50"
+        value={valeur}
+        disabled={desactive}
+        aria-invalid={erreur !== undefined}
+        aria-describedby={idDescription}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {valeur === '' && <option value="">{invite}</option>}
+        {options.map((option) => (
+          <option key={option.valeur} value={option.valeur}>
+            {option.libelle}
+          </option>
+        ))}
+      </select>
+      <MessageErreur message={erreur} />
+    </div>
+  )
+}
+
 /**
  * Boîte de confirmation de l'application (jamais celle du navigateur).
  * `paragraphes` : le texte de la confirmation, tel que dans les spécifications.
@@ -142,11 +198,22 @@ export function Confirmation({
   )
 }
 
-/** Boutons « Enregistrer » et « Annuler » d'un formulaire. */
-export function BoutonsFormulaire({ occupe, onAnnuler }: { occupe: boolean; onAnnuler: () => void }) {
+/**
+ * Boutons « Enregistrer » et « Annuler » d'un formulaire. `desactive` :
+ * enregistrement momentanément impossible (vérification en cours).
+ */
+export function BoutonsFormulaire({
+  occupe,
+  onAnnuler,
+  desactive = false,
+}: {
+  occupe: boolean
+  onAnnuler: () => void
+  desactive?: boolean
+}) {
   return (
     <div className="flex gap-2">
-      <Button type="submit" disabled={occupe}>
+      <Button type="submit" disabled={occupe || desactive}>
         {occupe ? 'Enregistrement…' : 'Enregistrer'}
       </Button>
       <Button type="button" variant="outline" onClick={onAnnuler}>

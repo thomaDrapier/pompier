@@ -29,10 +29,10 @@ export async function creerCompteAdmin(prefixe: string): Promise<CompteTest> {
 }
 
 /**
- * Supprime le référentiel fictif d'un test : tarifs de base, natures et
- * grades dont le libellé ou le code contient le suffixe unique du test. À
- * appeler APRÈS la suppression des comptes (leurs activités et historiques
- * utilisent ces lignes).
+ * Supprime le référentiel fictif d'un test : tarifs de base, natures, grades
+ * et casernes dont le libellé ou le code contient le suffixe unique du test.
+ * À appeler APRÈS la suppression des comptes (leurs activités, historiques et
+ * profils utilisent ces lignes).
  */
 export async function nettoyerReferentiel(suffixe: string): Promise<void> {
   const motif = `%${suffixe}%`
@@ -47,6 +47,26 @@ export async function nettoyerReferentiel(suffixe: string): Promise<void> {
     [motif],
   )
   await requeteSql(`delete from public.grades where libelle ilike $1`, [motif])
+  await requeteSql(`delete from public.casernes where libelle ilike $1`, [motif])
+}
+
+/**
+ * Coefficients de test (communs à tous, sans suffixe possible) : chaque projet
+ * Playwright écrit dans sa propre année du XIXe siècle, qu'aucune activité
+ * n'atteint et qu'aucun autre test n'utilise (les tests RLS écrivent en
+ * 1901). Deux projets lancés en parallèle ne se gênent donc pas.
+ */
+export function anneeCoefficientsDeTest(projet: string): number {
+  return projet === 'mobile' ? 1851 : 1850
+}
+
+/** Supprime les coefficients de test d'une année (garde-fou : avant 1870 seulement). */
+export async function supprimerCoefficientsDeTest(annee: number): Promise<void> {
+  if (annee >= 1870) throw new Error(`Année de coefficients de test refusée : ${annee}.`)
+  await requeteSql(
+    `delete from public.tarif_coefficients where extract(year from date_effet) = $1`,
+    [annee],
+  )
 }
 
 // Boîte mail de test de Supabase local (reçoit les e-mails de réinitialisation).

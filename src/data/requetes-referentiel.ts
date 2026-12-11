@@ -1,16 +1,17 @@
 // Lectures et écritures du référentiel (grades, natures, tarifs de base,
-// coefficients), de
-// l'historique de grades de l'utilisateur connecté et de son profil.
+// coefficients, casernes), de l'historique de grades de l'utilisateur
+// connecté et de son profil (identité et caserne, D-057).
 // Aucune dépendance à React : ces fonctions sont appelées par les hooks.
 //
 // Les écritures du référentiel sont réservées à l'administrateur : la Row
 // Level Security les refuse pour tout autre utilisateur, quel que soit
-// l'écran. Les contraintes (doublons, valeur négative, code de tarif, verrou
-// de « est une astreinte », suppression d'un élément déjà utilisé) sont
-// contrôlées par la base et traduites en erreurs typées (src/data/erreurs.ts).
+// l'écran. Les contraintes (doublons, valeur négative, code de tarif, verrous
+// du mode de calcul, suppression d'un élément déjà utilisé) sont contrôlées
+// par la base et traduites en erreurs typées (src/data/erreurs.ts).
 
 import type { CodeTarif, CodeTarifFixe } from '@/engine'
 import type {
+  LigneCaserne,
   LigneCoefficient,
   LigneGrade,
   LigneHistoriqueGrade,
@@ -100,9 +101,11 @@ export interface SaisieNature {
    */
   estIntervention?: boolean
   /**
-   * Code de tarif d'une nature à taux fixe (D-041). Absent : la valeur
-   * enregistrée est conservée, sauf pour une astreinte ou une intervention,
-   * qui n'ont pas de code (il est alors effacé, voir champCodeTarif).
+   * Code de tarif d'une nature à taux fixe (D-041, obligatoire à
+   * l'enregistrement d'une nature modifiable, D-054 : contrôle de l'écran).
+   * Absent : la valeur enregistrée est conservée (nature verrouillée, D-050),
+   * sauf pour une astreinte ou une intervention, qui n'ont pas de code (il est
+   * alors effacé, voir champCodeTarif).
    */
   codeTarif?: CodeTarifFixe | null
 }
@@ -111,8 +114,7 @@ export interface SaisieNature {
  * Valeur de `code_tarif` à écrire pour une saisie de nature (D-041) :
  * - une astreinte ou une intervention n'a pas de code de tarif : null ;
  * - sinon, le code saisi s'il est fourni ; absent, rien n'est écrit (la valeur
- *   enregistrée est conservée ; l'écran Natures ne propose pas encore ce
- *   champ, spécifications des écrans v1.4 à venir).
+ *   enregistrée est conservée : cas d'une nature verrouillée, D-050, D-054).
  */
 export function champCodeTarif(saisie: SaisieNature): { code_tarif?: CodeTarifFixe | null } {
   if (saisie.estAstreinte || saisie.estIntervention === true) return { code_tarif: null }
@@ -151,9 +153,11 @@ export async function creerNature(saisie: SaisieNature): Promise<LigneNature> {
 
 /**
  * Modifie une nature. Libellé, code et ordre sont modifiables à tout moment
- * (D-023) ; un changement de « est une astreinte » sur une nature déjà
- * utilisée est refusé par la base : ErreurAstreinteVerrouillee (D-022).
- * Renvoyer la même valeur de « est une astreinte » est toujours accepté.
+ * (D-023) ; sur une nature déjà utilisée, un changement de « est une
+ * astreinte » est refusé par la base (ErreurAstreinteVerrouillee, D-022),
+ * de même qu'un changement de « est une intervention » ou du code de tarif
+ * (ErreurModeCalculVerrouille, D-050). Renvoyer les mêmes valeurs est
+ * toujours accepté.
  */
 export async function modifierNature(id: string, saisie: SaisieNature): Promise<LigneNature> {
   const { data, error } = await supabase
@@ -325,8 +329,75 @@ export async function supprimerCoefficient(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Historique de grades de l'utilisateur connecté (D-017)
-// La lecture est dans src/data/requetes.ts (lireHistoriqueGrades).
+// Casernes (D-057)
+// Sur le modèle des grades : libellé unique sans distinction de casse, ordre,
+// archivage ; suppression refusée par la base si un profil utilise la caserne.
+// ---------------------------------------------------------------------------
+
+/** Champs saisis pour une caserne (libellé unique sans distinction de casse). */
+export interface SaisieCaserne {
+  libelle: string
+  ordre: number
+}
+
+/** Toutes les casernes : actives d'abord, puis archivées, chacune par ordre. */
+export async function lireCasernes(): Promise<LigneCaserne[]> {
+  const { data, error } = await supabase
+    .from('casernes')
+    .select('*')
+    .order('actif', { ascending: false })
+    .order('ordre')
+    .order('libelle')
+  if (error) throw traduireErreur(error)
+  return data
+}
+
+/** Crée une caserne, active dès sa création. */
+export async function creerCaserne(saisie: SaisieCaserne): Promise<LigneCaserne> {
+  const { data, error } = await supabase
+    .from('casernes')
+    .insert({ libelle: saisie.libelle, ordre: saisie.ordre })
+    .select('*')
+    .single()
+  if (error) throw traduireErreur(error)
+  return data
+}
+
+/** Modifie le libellé et l'ordre d'une caserne (à tout moment). */
+export async function modifierCaserne(id: string, saisie: SaisieCaserne): Promise<LigneCaserne> {
+  const { data, error } = await supabase
+    .from('casernes')
+    .update({ libelle: saisie.libelle, ordre: saisie.ordre })
+    .eq('id', id)
+    .select('*')
+    .single()
+  if (error) throw traduireErreur(error)
+  return data
+}
+
+/** Archive (actif = false) ou réactive (actif = true) une caserne. */
+export async function changerActifCaserne(id: string, actif: boolean): Promise<LigneCaserne> {
+  const { data, error } = await supabase
+    .from('casernes')
+    .update({ actif })
+    .eq('id', id)
+    .select('*')
+    .single()
+  if (error) throw traduireErreur(error)
+  return data
+}
+
+/** Supprime une caserne ; ErreurDejaServi si un profil l'utilise (D-018, D-057). */
+export async function supprimerCaserne(id: string): Promise<void> {
+  const { error } = await supabase.from('casernes').delete().eq('id', id)
+  if (error) throw traduireErreurSuppression(error)
+}
+
+// ---------------------------------------------------------------------------
+// Historique de grades de l'utilisateur connecté (D-017, D-056)
+// La lecture est dans src/data/requetes.ts (lireHistoriqueGrades). L'écran
+// Profil ajoute un changement de grade ou corrige le dernier ; l'historique
+// n'est plus affiché ni supprimé ligne à ligne (D-056).
 // ---------------------------------------------------------------------------
 
 /** Champs saisis pour une ligne de l'historique de grades. */
@@ -350,7 +421,7 @@ export async function ajouterGradeHistorique(
   return data
 }
 
-/** Corrige le grade et la date d'effet d'une ligne de l'historique. */
+/** Corrige le grade et la date d'effet d'une ligne de l'historique (« Corriger », D-056). */
 export async function corrigerGradeHistorique(
   id: string,
   saisie: SaisieHistoriqueGrade,
@@ -365,14 +436,8 @@ export async function corrigerGradeHistorique(
   return data
 }
 
-/** Supprime une ligne de l'historique de grades. */
-export async function supprimerGradeHistorique(id: string): Promise<void> {
-  const { error } = await supabase.from('user_grade_history').delete().eq('id', id)
-  if (error) throw traduireErreur(error)
-}
-
 // ---------------------------------------------------------------------------
-// Profil de l'utilisateur connecté
+// Profil de l'utilisateur connecté (D-057)
 // ---------------------------------------------------------------------------
 
 export interface Profil {
@@ -384,15 +449,63 @@ export interface Profil {
    * Sert seulement à adapter l'interface : la protection est assurée par la RLS.
    */
   estAdmin: boolean
+  /** Identité, facultative en base, exigée par l'écran Profil à l'enregistrement. */
+  prenom: string | null
+  nom: string | null
+  caserneId: string | null
 }
 
-/** Rôle et statut actif de l'utilisateur connecté (chacun ne lit que son profil). */
+/** Colonnes du profil lues par l'application. */
+const COLONNES_PROFIL = 'role, actif, prenom, nom, caserne_id'
+
+function versProfil(ligne: {
+  role: string
+  actif: boolean
+  prenom: string | null
+  nom: string | null
+  caserne_id: string | null
+}): Profil {
+  return {
+    role: ligne.role,
+    actif: ligne.actif,
+    estAdmin: estAdministrateur(ligne),
+    prenom: ligne.prenom,
+    nom: ligne.nom,
+    caserneId: ligne.caserne_id,
+  }
+}
+
+/** Profil de l'utilisateur connecté (chacun ne lit que son profil). */
 export async function lireProfil(userId: string): Promise<Profil> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('role, actif')
+    .select(COLONNES_PROFIL)
     .eq('id', userId)
     .single()
   if (error) throw traduireErreur(error)
-  return { role: data.role, actif: data.actif, estAdmin: estAdministrateur(data) }
+  return versProfil(data)
+}
+
+/** Identité saisie dans le profil : prénom et nom nettoyés, caserne choisie. */
+export interface SaisieIdentite {
+  prenom: string
+  nom: string
+  caserneId: string
+}
+
+/**
+ * Enregistre le prénom, le nom et la caserne de l'utilisateur connecté.
+ * Seules ces trois colonnes sont envoyées : la base refuse toute autre
+ * modification du profil par un utilisateur non administrateur (rôle, statut
+ * actif, D-057), et la RLS limite chacun à son propre profil.
+ */
+export async function modifierIdentite(userId: string, saisie: SaisieIdentite): Promise<Profil> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ prenom: saisie.prenom, nom: saisie.nom, caserne_id: saisie.caserneId })
+    .eq('id', userId)
+    .select(COLONNES_PROFIL)
+    .single()
+  if (error) throw traduireErreur(error)
+  return versProfil(data)
 }

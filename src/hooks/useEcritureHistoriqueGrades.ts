@@ -1,16 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  ajouterGradeHistorique,
-  corrigerGradeHistorique,
-  supprimerGradeHistorique,
-} from '@/data/requetes-referentiel'
+import { ajouterGradeHistorique, corrigerGradeHistorique } from '@/data/requetes-referentiel'
 import type { SaisieHistoriqueGrade } from '@/data/requetes-referentiel'
 import { useAuth } from '@/features/auth/useAuth'
 import { invaliderReferentielEtCalculs } from '@/hooks/invalidation'
 
-// Ajout, correction et suppression d'une ligne de l'historique de grades de
-// l'utilisateur connecté (écran Paramètres, D-017). La lecture est faite par
-// useHistoriqueGrades.
+// « Changer de grade » (ajout d'une ligne) et « Corriger » (correction du
+// dernier changement) dans l'historique de grades de l'utilisateur connecté
+// (écran Profil, D-056). La lecture est faite par useHistoriqueGrades.
 //
 // Une date d'effet déjà prise est refusée par la base : `error` est alors une
 // ErreurDoublon de cas « date_effet_grade » (D-028).
@@ -37,14 +33,6 @@ export function useCorrigerGradeHistorique() {
   return useMutation({
     mutationFn: ({ id, saisie }: { id: string; saisie: SaisieHistoriqueGrade }) =>
       corrigerGradeHistorique(id, saisie),
-    onSuccess: () => invaliderReferentielEtCalculs(queryClient),
-  })
-}
-
-export function useSupprimerGradeHistorique() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => supprimerGradeHistorique(id),
     onSuccess: () => invaliderReferentielEtCalculs(queryClient),
   })
 }

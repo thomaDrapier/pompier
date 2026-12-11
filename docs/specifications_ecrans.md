@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
-| **Date** | 17/11/2026 |
-| **Écrans spécifiés** | Liste des activités, Saisie / modification (J1) ; Paramètres, Administration › Grades, Natures, Grille de taux (J2) ; Accueil, Astreintes, Rémunération (J3) |
+| **Version** | 1.4 |
+| **Date** | 11/12/2026 |
+| **Écrans spécifiés** | Liste des activités, Saisie / modification (J1) ; Profil, Administration › Grades, Natures, Grille de taux (J2) ; Accueil, Astreintes, Rémunération (J3) ; Administration › Casernes (v1.4) |
 
 ## 1. Règles communes
 
@@ -14,7 +14,7 @@
 - **Formats :** dates en français (« ven. 26/06/2026 »), heures sur 24 h, fuseau Europe/Paris ; durées « 3 h 15 » ; montants « 15,50 € ».
 - **Hors ligne :** message clair (bandeau existant) ; aucun enregistrement possible ; le formulaire en cours conserve sa saisie.
 - **Confirmations :** boîte de dialogue de l'application (composant shadcn/ui), jamais une boîte de dialogue du navigateur.
-- **En-tête et menu :** bouton de déconnexion dans l'en-tête. Un menu de navigation, toujours accessible et utilisable à une main, propose, dans cet ordre, « Accueil », « Activités », « Astreintes », « Rémunération », « Paramètres » et, pour l'administrateur seulement, « Administration ». L'e-mail de l'utilisateur n'est jamais affiché dans l'en-tête.
+- **En-tête et menu :** bouton de déconnexion dans l'en-tête. Un menu de navigation, toujours accessible et utilisable à une main, propose, dans cet ordre, « Accueil », « Activités », « Astreintes », « Rémunération », « Profil » et, pour l'administrateur seulement, « Administration ». L'e-mail de l'utilisateur n'est jamais affiché dans l'en-tête.
 - **Navigation :** un utilisateur non connecté qui ouvre une adresse protégée est renvoyé vers la connexion, puis vers l'adresse demandée après connexion. Après connexion, l'écran d'arrivée est l'Accueil (`/accueil`) ; la racine du site et toute adresse inconnue renvoient vers `/accueil`. Le bouton « retour » du téléphone fonctionne entre les écrans.
 - **Administrateur :** profil dont le rôle est `admin` et qui est actif (même règle que la fonction `is_admin()` de la base).
 - **Accès réservé :** un utilisateur qui n'est pas administrateur et ouvre une adresse `/admin/…` voit le message « Accès réservé à l'administrateur » et un bouton « Retour aux activités ». Masquer le menu n'est qu'un confort : la protection est assurée par la base (RLS).
@@ -100,37 +100,40 @@ Le chevauchement d'une activité avec une astreinte est normal et ne déclenche 
 
 Connexion, mot de passe oublié, nouveau mot de passe : fonctionnement inchangé ; ils reçoivent chacun une adresse propre. Le lien de réinitialisation reçu par e-mail doit continuer à fonctionner.
 
-## 5. Paramètres — `/parametres`
+## 5. Profil — `/profil`
 
-**Objectif :** renseigner son grade et son historique de grades (D-017), consulter les taux de son grade, gérer son compte.
+**Objectif :** consulter et tenir à jour son identité et son grade ; connaître son taux d'indemnisation ; gérer son compte. L'ancienne adresse `/parametres` renvoie vers `/profil`.
 
-**5.1 Mon grade**
-- **Grade actuel :** grade en vigueur à la date du jour (Paris). S'il n'y en a aucun : « Aucun grade renseigné : vos activités sont en « taux manquant ». Ajoutez votre grade. »
-- **Historique :** une ligne par grade (grade, date d'effet), de la plus récente à la plus ancienne ; mentions « Actuel » ou « À venir » ; un grade archivé reste affiché, signalé « Archivé ».
-- **Ajouter un grade :** champs grade (grades actifs seulement, D-018) et date d'effet (date du jour par défaut), tous deux obligatoires.
-  - Date d'effet passée : confirmation « Les montants de vos activités à partir du JJ/MM/AAAA seront recalculés. » (D-021) ; choix « Confirmer » / « Annuler ».
-  - Date d'effet future : pas de confirmation.
-- **Corriger** une ligne : grade et date d'effet modifiables ; un grade archivé déjà présent peut être conservé. Même confirmation si la date d'effet résultante, ancienne ou nouvelle, est passée.
-- **Supprimer** une ligne : confirmation « Supprimer cette ligne ? Les montants de vos activités concernées seront recalculés. »
-- **Contrôle :** une seule ligne par date d'effet (D-028) : « Un grade est déjà enregistré à cette date. »
-- **Messages :** « Grade ajouté », « Grade modifié », « Grade supprimé ».
+**5.1 Identité**
+- Prénom, nom, caserne : affichés ; bouton « Modifier ». Prénom et nom : texte, obligatoires, espaces de début et de fin retirés, 100 caractères au plus. Caserne : liste des casernes actives ; une caserne archivée déjà choisie reste affichée, signalée « Archivée », et peut être conservée.
+- Champ vide : signalé. Message : « Profil enregistré ».
+- Tant que ces informations manquent : « Complétez votre profil. »
+- E-mail : lecture seule.
 
-**5.2 Taux de mon grade (lecture seule)**
-- Pour le grade actuel, une ligne par nature active : taux en vigueur et sa date d'effet (« 12,00 €/h depuis le 01/01/2026 »), puis le prochain taux s'il existe (« 12,50 €/h à partir du 01/07/2027 ») ; « Aucun taux » sinon.
-- Aucune action possible.
-- Sans grade actuel : « Renseignez votre grade pour voir vos taux. »
+**5.2 Mon grade (D-056)**
+- Grade actuel et sa date d'effet : « Caporal depuis le 01/03/2025 ». Changement programmé éventuel : « Sergent à partir du 01/01/2027 ». Sans grade : « Aucun grade renseigné : vos montants ne peuvent pas être calculés. » et bouton « Renseigner mon grade » (même formulaire que « Changer de grade »).
+- **Changer de grade** (action principale) : grade (grades actifs) et date d'effet (date du jour par défaut), obligatoires. La date doit être postérieure à la date du dernier changement : « La date doit être postérieure au JJ/MM/AAAA. » Date passée : confirmation « Les montants de vos activités à partir du JJ/MM/AAAA seront recalculés. » (D-021). Message : « Grade enregistré ».
+- **Corriger** (action secondaire, discrète) : à l'ouverture, avertissement « N'utilisez cette option que si vous vous êtes trompé en saisissant votre grade. Pour une promotion, utilisez « Changer de grade ». » ; puis grade et date d'effet du dernier changement, modifiables. Même contrôle de date par rapport au changement précédent ; même confirmation si la date d'effet, ancienne ou nouvelle, est passée. Message : « Grade corrigé ».
+- Une seule ligne par date d'effet (D-028) : « Un grade est déjà enregistré à cette date. »
+- L'historique n'est pas affiché.
 
-**5.3 Compte**
-- Adresse e-mail, en lecture seule.
-- Bouton « Changer le mot de passe » : envoie le lien de réinitialisation par e-mail (mécanisme existant) ; message « Un lien de réinitialisation vous a été envoyé par e-mail. »
+**5.3 Taux d'indemnisation**
+- « Taux d'indemnisation : 10,00 €/h » : tarif de base du grade actuel, en vigueur à la date du jour. Sans grade ou sans tarif : « Non disponible ».
+- Aucun coefficient ni taux par type d'activité (D-057).
+
+**5.4 Compte**
+- « Changer le mot de passe » : envoie le lien de réinitialisation (mécanisme existant) ; message « Un lien de réinitialisation vous a été envoyé par e-mail. »
+- « Exporter mes données » (J4, non développé à ce stade).
+- « Se déconnecter ».
+- Version de l'application, en bas de l'écran.
 
 ## 6. Administration (administrateur uniquement)
 
 **6.1 Règles communes à l'administration**
-- Adresses : `/admin` redirige vers `/admin/grades` ; trois onglets : Grades (`/admin/grades`), Natures (`/admin/natures`), Grille de taux (`/admin/taux`).
+- Adresses : `/admin` redirige vers `/admin/grades` ; quatre onglets : Grades (`/admin/grades`), Natures (`/admin/natures`), Casernes (`/admin/casernes`), Grille de taux (`/admin/taux`).
 - Les éléments archivés restent visibles, signalés « Archivé(e) », et peuvent être réactivés (D-018).
 - Archiver et réactiver se font sans confirmation (aucun effet sur le calcul, D-018).
-- La suppression est toujours proposée, avec confirmation. Si l'élément a déjà servi, la base la refuse et un message invite à l'archiver (D-018). L'application ne cherche pas à savoir à l'avance si un élément a servi, car l'administrateur ne peut pas lire les données des autres utilisateurs (RLS), sauf pour l'indicateur « Est une astreinte » (6.3).
+- La suppression est toujours proposée, avec confirmation. Si l'élément a déjà servi, la base la refuse et un message invite à l'archiver (D-018). L'application ne cherche pas à savoir à l'avance si un élément a servi, car l'administrateur ne peut pas lire les données des autres utilisateurs (RLS), sauf pour le mode de calcul des natures (6.3).
 
 **6.2 Grades — `/admin/grades`**
 - **Liste :** grades actifs triés par ordre hiérarchique, puis grades archivés ; libellé et ordre.
@@ -141,25 +144,39 @@ Connexion, mot de passe oublié, nouveau mot de passe : fonctionnement inchangé
 - **Messages :** « Grade ajouté », « Grade modifié », « Grade supprimé », « Un grade porte déjà ce libellé. »
 
 **6.3 Natures — `/admin/natures`**
-- **Liste :** natures actives triées par ordre d'affichage, puis natures archivées ; libellé, code, mention « Astreinte » ou « Intervention » le cas échéant.
-- **Ajouter :** libellé (obligatoire, unique sans distinction de casse, D-026), code (obligatoire, unique sans distinction de casse, D-023), ordre (nombre entier, obligatoire), cases « Est une astreinte » et « Est une intervention ». La nature est active dès sa création.
-- **Modifier :** libellé, code et ordre à tout moment (D-023). La case « Est une astreinte » n'est modifiable que si aucune activité n'utilise la nature ; sinon elle est grisée, avec l'explication : « Cette nature a déjà été utilisée. Pour changer ce comportement, créez une nouvelle nature et archivez celle-ci. » (D-022) La case « Est une intervention » est modifiable à tout moment, y compris pour une nature déjà utilisée (D-032).
-- **Astreinte ou intervention :** les cases « Est une astreinte » et « Est une intervention » s'excluent : cocher l'une grise l'autre, avec l'explication « Une nature ne peut pas être à la fois une astreinte et une intervention. » ; même message si la base refuse (D-032).
-- **Archiver / Réactiver :** une nature archivée n'est plus proposée à la saisie d'une nouvelle activité.
-- **Supprimer :** confirmation « Supprimer cette nature ? » ; refus de la base : « Cette nature a déjà servi : archivez-la plutôt. »
-- **Messages :** « Nature ajoutée », « Nature modifiée », « Nature supprimée », « Une nature porte déjà ce libellé. », « Une nature porte déjà ce code. »
+- **Liste :** natures actives triées par ordre d'affichage, puis natures archivées ; libellé, code et mode de calcul : « Astreinte », « Intervention » ou « Taux fixe · <code de tarif> ». Une nature à taux fixe sans code de tarif est signalée « Taux fixe · code de tarif manquant », mise en évidence comme une anomalie.
+- **Ajouter :** libellé (obligatoire, unique sans distinction de casse, D-026), code (obligatoire, unique sans distinction de casse, D-023), ordre (entier, obligatoire), cases « Est une astreinte » et « Est une intervention », code de tarif (liste A, B, C, D, sans valeur présélectionnée). La nature est active dès sa création.
+- **Code de tarif (D-041, D-054) :** affiché seulement si aucune des deux cases n'est cochée ; il est alors obligatoire (« Choisissez un code de tarif. »). Cocher une case masque le champ et la nature est enregistrée sans code ; décocher la case réaffiche le champ, vide.
+- **Astreinte ou intervention :** les deux cases s'excluent : cocher l'une grise l'autre, avec « Une nature ne peut pas être à la fois une astreinte et une intervention. » ; même message si la base refuse (D-032).
+- **Modifier :** libellé, code et ordre à tout moment (D-023). Les deux cases et le code de tarif ne sont modifiables que si aucune activité, de quelque utilisateur que ce soit, n'utilise la nature (D-022, D-050) ; sinon ils sont grisés et gardent leur valeur, avec une seule explication : « Cette nature a déjà été utilisée. Pour changer son mode de calcul, créez une nouvelle nature et archivez celle-ci. » Grisés pendant la vérification ; refus de la base : grisés après relecture, même explication.
+- **Nature utilisée sans code de tarif (D-054) :** code vide et verrouillé, « taux manquant » ; l'enregistrement du libellé, du code ou de l'ordre n'exige pas de code de tarif.
+- **Archiver / Réactiver ; Supprimer :** inchangés (confirmation « Supprimer cette nature ? » ; refus : « Cette nature a déjà servi : archivez-la plutôt. »).
+- **Messages :** « Nature ajoutée », « Nature modifiée », « Nature supprimée », « Une nature porte déjà ce libellé. », « Une nature porte déjà ce code. », « Choisissez un code de tarif. »
 
 **6.4 Grille de taux — `/admin/taux`**
-- **Choix du grade :** premier grade par ordre hiérarchique présélectionné ; grade conservé dans l'adresse (`?grade=<id>`), un identifiant inconnu étant ignoré ; les grades archivés restent proposés, signalés « Archivé ».
-- **Une ligne par nature** (actives puis archivées, signalées) : taux en vigueur aujourd'hui et sa date d'effet, prochain taux s'il existe, ou « Aucun taux » (mêmes formats qu'en 5.2).
-- **Toucher une ligne** ouvre l'historique du couple grade × nature : lignes triées de la plus récente à la plus ancienne, marquées « À venir », « En vigueur » ou « Passé ».
-- **Nouveau taux** (action principale, D-019) : grade et nature préremplis, taux en €/h, date d'effet ; tous obligatoires.
-  - Date d'effet passée : confirmation « Cette date d'effet est passée : les montants des activités à partir du JJ/MM/AAAA seront recalculés. » (D-020)
-  - Date d'effet future : pas de confirmation.
-- **Corriger** une ligne (correction d'une erreur de saisie, D-019) : taux et date d'effet modifiables ; confirmation « Cette correction modifie les montants des activités concernées. », complétée par le message de D-020 si la nouvelle date d'effet est passée.
-- **Supprimer** une ligne : confirmation « Supprimer ce taux ? Les activités concernées reprendront le taux précédent, ou passeront en « taux manquant ». »
-- Les messages de confirmation sont génériques : l'application ne dénombre pas les activités concernées (RLS, D-019).
-- **Messages :** « Taux ajouté », « Taux corrigé », « Taux supprimé », « Un taux existe déjà pour ce grade, cette nature et cette date d'effet. »
+Deux onglets, conservés dans l'adresse (`?vue=tarifs` par défaut, `?vue=coefficients`) ; valeur inconnue ignorée.
+
+**Onglet « Tarifs de base » (D-041)**
+- Une ligne par grade (actifs par ordre hiérarchique, puis archivés, signalés) : tarif en vigueur aujourd'hui et sa date d'effet (« 10,00 €/h depuis le 01/01/2026 »), prochain tarif s'il existe (« 10,50 €/h à partir du 01/01/2027 »), ou « Aucun tarif ».
+- Toucher une ligne ouvre l'historique du grade : de la plus récente à la plus ancienne, lignes marquées « À venir », « En vigueur » ou « Passé ».
+- « Nouvelle ligne » (action principale, D-019) : grade prérempli, montant en €/h (2 décimales au plus, positif ou nul, virgule ou point), date d'effet ; obligatoires. « Corriger » (montant, date d'effet) et « Supprimer » sur chaque ligne de l'historique.
+
+**Onglet « Coefficients » (D-041)**
+- Une ligne par code, ordre A, B, C, D, ASTREINTE, avec sa description : A « Interventions de jour (7 h – 22 h), jour ordinaire ; natures à taux fixe de code A » ; B « Interventions de nuit (22 h – 7 h) » ; C « Interventions de jour, dimanche et jours fériés » ; D « Natures à taux fixe de code D » ; ASTREINTE « Astreintes (durée nette) ». Coefficient en vigueur sans zéros inutiles (« 1,5 », « 0,09 ») et sa date d'effet, prochain coefficient éventuel, ou « Aucun coefficient ».
+- Historique et actions comme pour les tarifs de base ; coefficient positif ou nul, 4 décimales au plus, virgule ou point.
+
+**Validation renforcée (D-055)** — pour Nouvelle ligne, Corriger et Supprimer, dans les deux onglets :
+- Boîte de confirmation avec un récapitulatif : élément (grade ou code), ancienne valeur → nouvelle valeur (ou valeur supprimée), date d'effet ; si la date d'effet (ancienne ou nouvelle) est passée : « Les montants des activités à partir du JJ/MM/AAAA seront recalculés. » (D-020) ; pour une suppression : « Les activités concernées reprendront la valeur précédente, ou passeront en « taux manquant ». »
+- Champ « Tapez JE VALIDE pour confirmer » ; bouton « Valider » inactif tant que la saisie ne correspond pas (sans distinction de casse, espaces de début et de fin ignorés) ; « Annuler » ferme sans rien enregistrer.
+- Messages génériques : l'application ne dénombre pas les activités concernées (RLS, D-019).
+- Messages : « Tarif ajouté », « Tarif corrigé », « Tarif supprimé », « Coefficient ajouté », « Coefficient corrigé », « Coefficient supprimé », « Un tarif de base existe déjà pour ce grade à cette date d'effet. », « Un coefficient existe déjà pour ce code à cette date d'effet. », « La valeur doit être positive ou nulle. »
+
+**6.5 Casernes — `/admin/casernes` (D-057)**
+- **Liste :** casernes actives par ordre, puis archivées ; libellé et ordre.
+- **Ajouter :** libellé (obligatoire, unique sans distinction de casse, actives comme archivées) et ordre (entier, obligatoire). Active dès sa création.
+- **Modifier :** libellé et ordre, à tout moment. **Archiver / Réactiver :** une caserne archivée n'est plus proposée dans le profil.
+- **Supprimer :** confirmation « Supprimer cette caserne ? » ; refus de la base : « Cette caserne a déjà servi : archivez-la plutôt. »
+- **Messages :** « Caserne ajoutée », « Caserne modifiée », « Caserne supprimée », « Une caserne porte déjà ce libellé. »
 
 ## 7. Accueil — `/accueil`
 
@@ -171,7 +188,7 @@ Connexion, mot de passe oublié, nouveau mot de passe : fonctionnement inchangé
 - **Rémunération totale** (activités « ok »). Dépliable : trois lignes « Astreintes », « Interventions », « Autres activités », avec leur montant ; chacune dépliable par nature (montant et nombre d'activités).
 - Bandeau d'anomalie, s'il y en a : « N activité(s) non comptée(s) : taux manquant (x), chevauchement d'astreintes (y) ».
 - Si une astreinte du mois déborde sur un mois voisin : « N astreinte(s) à cheval sur deux mois : heures réparties, montant compté sur le mois de début. »
-- Sans grade en vigueur : « Renseignez votre grade dans Paramètres pour calculer vos montants. », avec un lien vers `/parametres`.
+- Sans grade en vigueur : « Renseignez votre grade dans votre profil pour calculer vos montants. », avec un lien vers `/profil`.
 - Mois sans activité : chiffres à zéro et « Aucune activité ce mois-ci. »
 
 **Actions :** bouton « Nouvelle activité », toujours visible et accessible au pouce ; lien « Voir les activités du mois » vers `/activites`.
@@ -223,3 +240,4 @@ Connexion, mot de passe oublié, nouveau mot de passe : fonctionnement inchangé
 | 1.1 | 14/11/2026 | Précisions issues du plan de l'étape 1.2b : en-tête, conservation du mois et du filtre, totaux non filtrés, messages, champs date et heure séparés, valeurs par défaut (nature, arrondi, fin au lendemain), chevauchements multiples, astreinte en anomalie, activité introuvable. |
 | 1.2 | 17/11/2026 | Écrans du J2 : menu de navigation et accès réservé, Paramètres, Administration (Grades, Natures, Grille de taux) ; natures archivées dans la saisie. Décisions D-017 à D-028. |
 | 1.3 | 17/11/2026 | Écrans du J3 : Accueil (écran d'arrivée), Astreintes, Rémunération (semaine, mois, historique 12 mois glissants et année civile) ; menu complété ; règles communes (détails dépliables, anomalies, périodes, ventilation, totaux, catégories) ; interventions dans la liste ; case « Est une intervention ». Décisions D-032 à D-035. |
+| 1.4 | 11/12/2026 | Paramètres devient Profil (`/profil`, ancienne adresse renvoyée) : identité et caserne, un seul grade visible (changer de grade, corriger), taux d'indemnisation, compte. Administration : Natures (mode de calcul, code de tarif obligatoire pour une nature à taux fixe, verrou commun), Grille de taux (tarifs de base et coefficients, validation renforcée « JE VALIDE »), nouvel onglet Casernes. Décisions D-050, D-054 à D-057. |

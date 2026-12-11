@@ -1,9 +1,7 @@
-import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { useDeconnexion } from '@/hooks/useDeconnexion'
 import { useProfil } from '@/hooks/useProfil'
-import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import { ADRESSES } from '@/routes/adresses'
 
@@ -16,21 +14,10 @@ import { ADRESSES } from '@/routes/adresses'
 // pas de menu déroulant à ouvrir, chaque entrée se touche d'un pouce.
 // « Administration » n'apparaît que pour un administrateur (useProfil) ;
 // masquer l'entrée n'est qu'un confort, la protection est assurée par la base.
-// « Paramètres » est visible pour tout utilisateur connecté.
+// « Profil » est visible pour tout utilisateur connecté.
 export function EnTete() {
-  const queryClient = useQueryClient()
   const profil = useProfil()
-  const [envoi, setEnvoi] = useState(false)
-
-  async function seDeconnecter() {
-    setEnvoi(true)
-    // scope « local » : ferme la session de CET appareil uniquement ; les
-    // autres appareils de l'utilisateur restent connectés.
-    await supabase.auth.signOut({ scope: 'local' })
-    // Les données lues ne doivent pas rester en mémoire pour le compte suivant.
-    queryClient.clear()
-    setEnvoi(false)
-  }
+  const { seDeconnecter, envoi } = useDeconnexion()
 
   return (
     <header className="border-b">
@@ -38,7 +25,7 @@ export function EnTete() {
         <Link to={ADRESSES.accueil} className="font-semibold">
           SPV Activités
         </Link>
-        <Button variant="outline" size="sm" onClick={seDeconnecter} disabled={envoi}>
+        <Button variant="outline" size="sm" onClick={() => void seDeconnecter()} disabled={envoi}>
           Se déconnecter
         </Button>
       </div>
@@ -47,7 +34,7 @@ export function EnTete() {
         <EntreeMenu to={ADRESSES.activites}>Activités</EntreeMenu>
         <EntreeMenu to={ADRESSES.astreintes}>Astreintes</EntreeMenu>
         <EntreeMenu to={ADRESSES.remuneration}>Rémunération</EntreeMenu>
-        <EntreeMenu to={ADRESSES.parametres}>Paramètres</EntreeMenu>
+        <EntreeMenu to={ADRESSES.profil}>Profil</EntreeMenu>
         {profil.data?.estAdmin && <EntreeMenu to={ADRESSES.admin}>Administration</EntreeMenu>}
       </nav>
     </header>

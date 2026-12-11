@@ -1,7 +1,7 @@
 // Textes des restitutions (spécifications des écrans v1.3), avec les accords
 // au singulier et au pluriel (D-016). Fonctions pures.
 
-import { formaterDuree, formaterMontantSigne, formaterNomMois } from '@/lib/formats'
+import { formaterDuree, formaterJour, formaterMontantSigne, formaterNomMois } from '@/lib/formats'
 
 /** « 1 activité », « 3 activités » ; `pluriel` par défaut : singulier + « s ». */
 export function compter(nombre: number, singulier: string, pluriel = `${singulier}s`): string {
@@ -80,6 +80,22 @@ export function texteEcart(
   moisPrecedent: string,
 ): string {
   return `${texteEcartCourt(ecart)} par rapport à ${formaterNomMois(moisPrecedent)}`
+}
+
+/**
+ * Valeur en vigueur et sa date d'effet (spécifications 5.2 et 6.4) :
+ * « Caporal depuis le 01/03/2025 », « 10,00 €/h depuis le 01/01/2026 ».
+ */
+export function texteDepuis(valeur: string, dateEffet: string): string {
+  return `${valeur} depuis le ${formaterJour(dateEffet)}`
+}
+
+/**
+ * Valeur programmée et sa date d'effet (spécifications 5.2 et 6.4) :
+ * « Sergent à partir du 01/01/2027 », « 10,50 €/h à partir du 01/01/2027 ».
+ */
+export function texteAPartirDu(valeur: string, dateEffet: string): string {
+  return `${valeur} à partir du ${formaterJour(dateEffet)}`
 }
 
 /**

@@ -49,11 +49,26 @@ export function formaterMontant(centimes: number): string {
 }
 
 /**
- * Taux horaire en euros (colonne `taux_horaire`, 2 décimales) → « 12,00 €/h »
- * (spécifications des écrans, règles communes).
+ * Taux horaire en euros (tarif de base, colonne `montant_horaire`,
+ * 2 décimales) → « 12,00 €/h » (spécifications des écrans, règles communes).
  */
 export function formaterTaux(tauxHoraire: number): string {
   return `${formaterMontant(Math.round(tauxHoraire * 100))}/h`
+}
+
+/**
+ * Coefficient d'un code de tarif (colonne `coefficient`, 4 décimales au plus,
+ * D-041) sans zéros inutiles : 1,5 → « 1,5 » ; 0,09 → « 0,09 » ; 2 → « 2 »
+ * (spécifications des écrans 6.4). Le calcul passe par les dix-millièmes
+ * entiers : aucune imprécision des nombres à virgule.
+ */
+export function formaterCoefficient(coefficient: number): string {
+  const dixMilliemes = Math.round(coefficient * 10_000)
+  const entier = Math.floor(dixMilliemes / 10_000)
+  const decimales = String(dixMilliemes % 10_000)
+    .padStart(4, '0')
+    .replace(/0+$/, '')
+  return decimales === '' ? String(entier) : `${entier},${decimales}`
 }
 
 /**

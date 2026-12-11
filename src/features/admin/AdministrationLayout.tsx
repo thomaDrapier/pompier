@@ -9,12 +9,14 @@ import { ADRESSES } from '@/routes/adresses'
 const ONGLETS = [
   { adresse: ADRESSES.adminGrades, libelle: 'Grades' },
   { adresse: ADRESSES.adminNatures, libelle: 'Natures' },
+  { adresse: ADRESSES.adminCasernes, libelle: 'Casernes' },
   { adresse: ADRESSES.adminTaux, libelle: 'Grille de taux' },
 ] as const
 
 // Enveloppe des écrans d'administration (spécifications 6.1) : garde d'accès
-// et onglets Grades, Natures, Grille de taux (un onglet = une adresse, donc
-// le bouton « retour » fonctionne entre eux).
+// et onglets Grades, Natures, Casernes, Grille de taux (un onglet = une
+// adresse, donc le bouton « retour » fonctionne entre eux). Les onglets
+// passent à la ligne sur un écran étroit (jamais de défilement horizontal).
 //
 // Garde : tant que le profil n'est pas lu, simple chargement (le message de
 // refus ne « clignote » jamais pour un administrateur). Un utilisateur qui
@@ -47,7 +49,7 @@ export function AdministrationLayout() {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
       <h1 className="text-xl font-semibold">Administration</h1>
-      <nav aria-label="Rubriques de l’administration" className="flex gap-1 border-b pb-2">
+      <nav aria-label="Rubriques de l’administration" className="flex flex-wrap gap-1 border-b pb-2">
         {ONGLETS.map((onglet) => {
           const actif = pathname === onglet.adresse
           return (

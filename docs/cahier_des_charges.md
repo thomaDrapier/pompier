@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.26 |
-| **Date** | 08/12/2026 |
+| **Version** | 1.27 |
+| **Date** | 11/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
 | **Destinataire** | Projet de développement (projet Claude et Claude Code) |
@@ -99,7 +99,7 @@ Liste fixe, gérée uniquement par l'administrateur dans le référentiel. Liste
 - un libellé obligatoire et unique (sans distinction de casse, D-026) et un code court, obligatoire, unique (sans distinction de casse) et modifiable à tout moment ; le code est purement informatif : aucune règle ne s'appuie sur sa valeur (D-023) ;
 - un indicateur « est une astreinte » (c'est lui qui déclenche la règle de déduction). Il n'est modifiable que tant qu'aucune activité n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base. Pour changer de comportement, on crée une nouvelle nature et on archive l'ancienne (D-022) ;
 - un indicateur « est une intervention », qui sert aux restitutions (comptage et mise en avant des interventions, détail par nature) et détermine le mode de calcul « intervention » (D-041) ; il ne peut pas être coché avec « est une astreinte ». Comme « est une astreinte », il n'est modifiable que tant qu'aucune activité, de quelque utilisateur que ce soit, n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base (D-050). Les types d'interventions (par exemple VSAV, FPT, VRID) sont des natures distinctes (D-032) ;
-- un mode de calcul, qui découle des indicateurs (D-041) : « astreinte » si la nature est une astreinte, « intervention » si elle est une intervention, sinon « taux fixe ». Une nature à taux fixe porte un code de tarif (`code_tarif`, parmi A, B, C et D) choisi par l'administrateur, par exemple D pour les manœuvres, les stages et les tâches administratives, A pour un formateur (règlement intérieur, p. 41 et 42) ; une astreinte ou une intervention n'a pas de code de tarif. Le code de tarif est verrouillé de la même façon, dans l'interface et dans la base, dès qu'une activité utilise la nature (D-050). Pour changer le calcul d'une nature utilisée, on crée une nouvelle nature et on archive l'ancienne (D-018) ; les activités existantes et leurs montants restent inchangés. Le calcul de chaque mode est décrit en 3.5 ;
+- un mode de calcul, qui découle des indicateurs (D-041) : « astreinte » si la nature est une astreinte, « intervention » si elle est une intervention, sinon « taux fixe ». Une nature à taux fixe porte un code de tarif (`code_tarif`, parmi A, B, C et D) choisi par l'administrateur, par exemple D pour les manœuvres, les stages et les tâches administratives, A pour un formateur (règlement intérieur, p. 41 et 42) ; une astreinte ou une intervention n'a pas de code de tarif. Le code de tarif est obligatoire à l'enregistrement d'une nature à taux fixe ; ce contrôle est fait dans l'interface (D-054). Une nature à taux fixe déjà utilisée sans code de tarif reste en « taux manquant ». Le code de tarif est verrouillé de la même façon, dans l'interface et dans la base, dès qu'une activité utilise la nature (D-050). Pour changer le calcul d'une nature utilisée, on crée une nouvelle nature et on archive l'ancienne (D-018) ; les activités existantes et leurs montants restent inchangés. Le calcul de chaque mode est décrit en 3.5 ;
 - un indicateur « actif / archivé » : une nature archivée n'est plus proposée à la saisie d'une nouvelle activité, mais reste visible dans l'historique, conservable en modification d'une activité existante et calculée normalement (D-018).
 
 ### 3.4 Règle de calcul des heures d'astreinte
@@ -168,7 +168,7 @@ gantt
 3. chercher les coefficients nécessaires en vigueur à la date D : ASTREINTE pour une astreinte ; A, B ou C selon les tranches d'une intervention ; le code de tarif de la nature pour une nature à taux fixe ;
 4. en cas de « taux manquant » : l'activité est enregistrée mais signalée « taux manquant » et exclue des totaux, avec un bandeau d'alerte visible.
 
-**Cas de « taux manquant » (D-011, D-040) :** aucun grade à la date ; aucun tarif de base pour ce grade à la date ; aucun coefficient à la date pour un code nécessaire ; nature à taux fixe sans code de tarif.
+**Cas de « taux manquant » (D-011, D-040) :** aucun grade à la date ; aucun tarif de base pour ce grade à la date ; aucun coefficient à la date pour un code nécessaire ; nature à taux fixe sans code de tarif (nature antérieure à D-054).
 
 **Valeur nulle (D-027, D-041) :** un tarif de base de 0,00 €/h ou un coefficient de 0 est une valeur valide : l'activité a le statut « ok », un montant de 0,00 € et ses durées sont comptées dans les totaux. Une valeur négative est refusée.
 
@@ -217,6 +217,7 @@ L'astreinte nette (3,00 h, exemple de référence de 3.4) est calculée avec la 
 
 - Création, modification, archivage et réactivation des grades (libellé obligatoire et unique sans distinction de casse, ordre hiérarchique, actif / archivé) (D-024).
 - Création, modification, archivage et réactivation des natures d'activité (voir 3.3).
+- Casernes : création, modification, archivage, réactivation ; libellé obligatoire et unique sans distinction de casse, ordre ; suppression seulement si jamais utilisée (D-057).
 - Un grade ou une nature ne peut être supprimé que s'il n'a jamais servi (aucune activité, aucun tarif de base, aucun historique de grade) ; sinon il est archivé. L'archivage n'a aucun effet sur le calcul (D-018).
 - Tarifs de base (D-041) : un montant horaire par grade, en euros à 2 décimales, positif ou nul, avec date d'effet et historique consultable ; une seule ligne par grade et par date d'effet.
 - Coefficients (D-041) : un coefficient par code de tarif (A, B, C, D et ASTREINTE), positif ou nul, à 4 décimales, avec date d'effet et historique consultable ; une seule ligne par code et par date d'effet. Valeurs du règlement intérieur : A = 1 ; B = 2 ; C = 1,5 ; D = 0,75 ; ASTREINTE : taux d'astreinte saisi par l'administrateur (9 % selon la dernière mention du règlement, p. 40).
@@ -226,11 +227,13 @@ L'astreinte nette (3,00 h, exemple de référence de 3.4) est calculée avec la 
 - Un changement de barème (tarif de base ou coefficient) se fait en ajoutant une nouvelle ligne avec sa date d'effet (« Nouvelle ligne », action normale), jamais en écrasant l'ancienne, afin de préserver l'historique.
 - La date d'effet d'une nouvelle ligne peut être future (sans confirmation) ou passée, c'est-à-dire antérieure ou égale à la date du jour (effet rétroactif). Dans ce cas, une confirmation prévient que les montants des activités à partir de cette date seront recalculés (D-020).
 - Pour corriger une erreur de saisie, l'administrateur peut modifier le montant, le coefficient ou la date d'effet d'une ligne (« Corriger »), ou la supprimer. Une confirmation prévient que les montants des activités concernées seront recalculés ; après une suppression, elles reprennent la ligne précédente ou passent en « taux manquant ». Ces opérations ne sont pas tracées (D-019).
+- Ajouter, corriger ou supprimer un tarif de base ou un coefficient demande une validation renforcée : récapitulatif du changement et saisie de « JE VALIDE » (D-055).
 
-### 3.7 Paramètres utilisateur
+### 3.7 Profil utilisateur
 
-- Grade actuel, avec historique (promotions) et date d'effet ; une seule ligne par date d'effet (D-028).
-- Consultation, en lecture seule, du tarif de base de son grade et des coefficients du référentiel (transparence du calcul, D-041).
+- Identité : prénom, nom et caserne (choisie dans la liste de l'administrateur), modifiables par l'utilisateur ; e-mail en lecture seule (D-057).
+- Un seul grade visible : grade actuel et sa date d'effet, changement programmé éventuel. « Changer de grade » pour une promotion ; « Corriger » réservé à une erreur de saisie. L'historique des grades est conservé en base pour le calcul, mais n'est plus affiché ; une seule ligne par date d'effet (D-028, D-056).
+- Taux d'indemnisation : tarif de base horaire du grade actuel, en lecture seule. Aucun coefficient ni taux par type d'activité n'est affiché (D-057).
 - Aucun tarif de base ni aucun coefficient n'est modifiable par l'utilisateur.
 
 ### 3.8 Visualisations et restitutions
@@ -370,7 +373,7 @@ flowchart TB
 
 ## 7. Modèle de données (proposition)
 
-Le modèle comporte 7 tables. Le référentiel est unique et commun à tous : il n'existe aucune table de taux personnalisés. Il se compose des tables `grades`, `activity_types`, `grade_base_rates` et `tarif_coefficients`, que seul l'administrateur peut modifier. La table `reference_rates` (taux par grade et par nature) est supprimée (D-041).
+Le modèle comporte 8 tables. Le référentiel est unique et commun à tous : il n'existe aucune table de taux personnalisés. Il se compose des tables `grades`, `activity_types`, `grade_base_rates`, `tarif_coefficients` et `casernes` (D-057), que seul l'administrateur peut modifier. La table `reference_rates` (taux par grade et par nature) est supprimée (D-041).
 
 *Figure 5 — Schéma des tables et de leurs relations. Les montants et durées nettes d'astreinte sont calculés à la lecture, jamais stockés.*
 
@@ -381,11 +384,20 @@ erDiagram
     grades ||--o{ user_grade_history : "attribué"
     grades ||--o{ grade_base_rates : "tarifé"
     activity_types ||--o{ activities : "nature de"
+    casernes |o--o{ profiles : "rattache"
 
     profiles {
         uuid id PK
-        text nom_affichage
+        text nom
+        text prenom
+        uuid caserne_id FK
         text role
+        boolean actif
+    }
+    casernes {
+        uuid id PK
+        text libelle
+        int ordre
         boolean actif
     }
     activities {
@@ -438,17 +450,18 @@ erDiagram
 
 | Table | Rôle | Colonnes |
 |---|---|---|
-| `profiles` | Un utilisateur | id (lié au compte d'authentification), nom_affichage, role (user \| admin), actif |
+| `profiles` | Un utilisateur | id (lié au compte d'authentification), nom, prenom, caserne_id (facultatifs en base), role (user \| admin), actif |
 | `grades` | Référentiel : les grades | id, libelle, ordre, actif |
+| `casernes` | Référentiel : les casernes (D-057) | id, libelle, ordre, actif |
 | `activity_types` | Référentiel : les natures d'activité | id, code, libelle, est_astreinte (booléen), est_intervention (booléen), code_tarif (A, B, C ou D ; seulement pour une nature à taux fixe), actif, ordre |
 | `grade_base_rates` | Référentiel : tarif de base horaire par grade (D-041) | id, grade_id, montant_horaire (euros, 2 décimales), date_effet |
 | `tarif_coefficients` | Référentiel : coefficient par code de tarif (D-041) | id, code (A, B, C, D ou ASTREINTE), coefficient (4 décimales), date_effet |
 | `user_grade_history` | Grade d'un utilisateur au fil du temps | id, user_id, grade_id, date_effet |
 | `activities` | Les activités saisies | id, user_id, activity_type_id, debut (timestamptz), fin (timestamptz), note (facultatif), cree_le, modifie_le |
 
-**Contraintes :** fin > début ; unicité des tarifs de base sur (grade, date d'effet) et des coefficients sur (code, date d'effet) (D-041) ; code d'un coefficient parmi A, B, C, D et ASTREINTE ; code de tarif d'une nature parmi A, B, C et D, absent pour une astreinte ou une intervention (D-041) ; unicité du code des natures, sans distinction de casse ; unicité du libellé des grades, sans distinction de casse (D-024) ; unicité du libellé des natures, sans distinction de casse (D-026) ; tarif de base et coefficient positifs ou nuls (D-027, D-041) ; unicité de la date d'effet dans l'historique de grades d'un utilisateur (D-028) ; une nature n'est pas à la fois astreinte et intervention (D-032) ; index sur (user_id, début).
+**Contraintes :** fin > début ; unicité des tarifs de base sur (grade, date d'effet) et des coefficients sur (code, date d'effet) (D-041) ; code d'un coefficient parmi A, B, C, D et ASTREINTE ; code de tarif d'une nature parmi A, B, C et D, absent pour une astreinte ou une intervention (D-041) ; unicité du code des natures, sans distinction de casse ; unicité du libellé des grades, sans distinction de casse (D-024) ; unicité du libellé des natures, sans distinction de casse (D-026) ; tarif de base et coefficient positifs ou nuls (D-027, D-041) ; unicité de la date d'effet dans l'historique de grades d'un utilisateur (D-028) ; une nature n'est pas à la fois astreinte et intervention (D-032) ; unicité du libellé des casernes sans distinction de casse ; clé étrangère `profiles.caserne_id` en mode restrict (D-057) ; index sur (user_id, début).
 
-**Sécurité (Row Level Security) :** un utilisateur ne lit et n'écrit que ses lignes dans `activities` et `user_grade_history` ; le référentiel (dont `grade_base_rates` et `tarif_coefficients`) est en lecture seule pour tout utilisateur connecté, sans aucun droit pour un visiteur non connecté (D-009) ; son écriture est réservée à l'administrateur.
+**Sécurité (Row Level Security) :** un utilisateur ne lit et n'écrit que ses lignes dans `activities` et `user_grade_history` ; le référentiel (dont `grade_base_rates`, `tarif_coefficients` et `casernes`) est en lecture seule pour tout utilisateur connecté, sans aucun droit pour un visiteur non connecté (D-009) ; son écriture est réservée à l'administrateur. Un utilisateur ne modifie dans `profiles` que ses propres nom, prénom et caserne, jamais son rôle ni son statut actif (D-057).
 
 Les montants et durées nettes sont calculés, pas stockés, afin de rester cohérents après toute modification de saisie. Les dates d'effet protègent l'historique.
 
@@ -464,8 +477,8 @@ Cette section donne la liste des écrans. Le détail de chaque écran fait l'obj
 4. Liste des activités (filtres par période et nature), avec les interventions mises en avant (natures « est une intervention », D-032).
 5. Astreintes : déclarée, déduite, nette, par période.
 6. Rémunération : par activité, par semaine, historique mensuel avec graphique.
-7. Paramètres : grade et historique, consultation des taux de son grade (lecture seule), compte.
-8. Administration (admin uniquement) : grades, natures, grille de taux, utilisateurs.
+7. Profil : identité, caserne, grade (un seul visible), taux d'indemnisation, mot de passe, export de ses données (J4).
+8. Administration (admin uniquement) : grades, natures, casernes, grille de taux (tarifs de base et coefficients), utilisateurs (J5).
 
 ## 9. Critères d'acceptation et tests
 
@@ -599,3 +612,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.24 | 06/12/2026 | Intégration des décisions D-044 (fin payée, découpage sur la plage payée, arrondi des interventions au centième d'heure puis au centime par code), D-045 (déduction des interventions par leur plage payée ; exemple de référence ramené à 3,00 h) et D-046 (durées d'astreinte en centièmes d'heure). Sections 3.4, 3.5 et 9 mises à jour. |
 | 1.25 | 08/12/2026 | Intégration de la décision D-048 : environnements local, recette et production ; Cloudflare ; déploiement continu par GitHub Actions après les contrôles. Sections 6, 6.3, 10 et 11 mises à jour. |
 | 1.26 | 08/12/2026 | Intégration des décisions D-050 (verrou de « est une intervention » et du code de tarif dès qu'une activité utilise la nature) et D-051 (natures à taux fixe au centième d'heure). Sections 3.3 et 3.5 mises à jour. Intégration de la décision D-052 (filtre de chemins du workflow de recette ; une seule branche et une seule fusion par instruction) : sections 12.2 et 12.3 mises à jour ; sections 6.3 et 9 mises en cohérence avec D-051 et D-052. |
+| 1.27 | 11/12/2026 | Intégration des décisions D-054 (code de tarif obligatoire pour une nature à taux fixe), D-055 (validation renforcée des tarifs de base et des coefficients), D-056 (un seul grade visible, changement et correction) et D-057 (écran Profil, casernes, aucun coefficient affiché à l'agent). Sections 3.3, 3.5, 3.6, 3.7, 7 et 8 mises à jour. |

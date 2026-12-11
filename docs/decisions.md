@@ -210,7 +210,7 @@
   - La gestion des utilisateurs (création, désactivation, rôle) est reportée au J5, avec l'ouverture aux collègues.
   - Découpage : 2.0 décisions de gestion du référentiel et spécifications des écrans (projet Claude) ; 2.1 données (migration si nécessaire, tests RLS, requêtes et hooks) ; 2.2 écrans d'administration ; 2.3 écran Paramètres.
 - **Conséquences** : cahier des charges v1.9 (sections 10, 11 et 13). Les étapes 2.1 à 2.3 attendent les décisions de gestion du référentiel et les spécifications des écrans du J2.
-- **Statut** : intégrée au cahier des charges v1.9
+- **Statut** : intégrée au cahier des charges v1.9 ; modifiée par D-056 (historique des grades conservé en base, plus affiché) et D-057 (plus de consultation des taux de son grade)
 
 ## D-018 — Suppression et archivage des grades et des natures
 - **Date** : 15/11/2026
@@ -547,7 +547,7 @@
   - La table `reference_rates` est supprimée.
   - Règles reconduites sur les nouvelles lignes : date d'effet, « Nouvelle ligne » comme action normale, correction et suppression avec confirmation (D-019, D-020), écriture réservée à l'administrateur, lecture pour tout utilisateur connecté, aucun droit pour anon (D-009).
 - **Conséquences** : migration ; seed ; couche de données ; écrans « Grille de taux » et « Taux de mon grade » à respécifier (docs/specifications_ecrans.md v1.4) ; cahier des charges v1.23 (sections 3.6, 3.7 et 7).
-- **Statut** : intégrée au cahier des charges v1.23
+- **Statut** : intégrée au cahier des charges v1.23 ; modifiée par D-057 (aucun coefficient affiché à l'agent)
 
 ## D-042 — Suppression des gardes
 - **Date** : 01/12/2026
@@ -704,3 +704,76 @@
   - Tests de parcours instables, corrigés à la cause (aucune relance ajoutée) : « doublon exact » (échec reproduit : 1 sur 30 passages) cliquait sur « Enregistrer » pendant l'animation de fermeture du dialogue, quand le nom non exact désignait « Enregistrer quand même » du dialogue sortant : le test attend la fermeture du dialogue et utilise le nom exact. « Réinitialisation complète » : la lecture de Mailpit se faisait dans `expect.poll`, qui ne relance pas une fonction qui lève une erreur ; une réponse non JSON ou une connexion interrompue sous charge faisait donc échouer le test au lieu d'attendre (cause la plus probable : l'échec n'a pas pu être reproduit, 30 passages isolés et deux suites complètes réussis). La lecture traite désormais toute erreur comme « pas encore », vérifie le code de réponse, recherche l'adresse exacte du compte et exige un lien de type « recovery ».
 - **Conséquences** : migration `20261208120000_verrou_mode_calcul.sql` ; `src/data/erreurs.ts`, `src/features/admin/messages.ts`, `NaturesScreen.tsx` ; `src/engine/` ; `.github/workflows/recette.yml`, `tests/ci/` ; tests RLS, unitaires et de parcours (`tests/e2e/aides.ts`, `activites.spec.ts`, `remuneration.spec.ts`) ; README et `docs/architecture-recette.html`. Aucun impact métier.
 - **Statut** : validée
+
+## D-054 — Code de tarif obligatoire pour une nature à taux fixe
+- **Date** : 09/12/2026
+- **Origine** : projet Claude
+- **Contexte** : spécifications des écrans v1.4 (écran Natures). Depuis D-041, une nature qui n'est ni une astreinte ni une intervention est à taux fixe et porte un code de tarif (A, B, C ou D). L'écran Natures ne propose pas encore ce champ ; une nature à taux fixe créée par l'écran est en « taux manquant » (D-043, D-053).
+- **Décision** :
+  - Le code de tarif est obligatoire à l'enregistrement d'une nature à taux fixe (création, ou modification d'une nature encore modifiable au sens de D-050). Il n'est proposé que si ni « Est une astreinte » ni « Est une intervention » n'est cochée ; une astreinte ou une intervention est enregistrée sans code de tarif (D-041).
+  - Contrôle dans l'interface seulement : une contrainte en base rendrait non modifiable une nature déjà utilisée sans code, puisque le verrou de D-050 refuse d'y ajouter un code.
+  - Une nature à taux fixe déjà utilisée et sans code reste en « taux manquant » ; son libellé, son code et son ordre restent modifiables. Pour la corriger : nouvelle nature et archivage de l'ancienne (D-018, D-050).
+  - Le cas « nature à taux fixe sans code de tarif » de la section 3.5 est conservé.
+- **Conséquences** : specifications_ecrans.md v1.4 (6.3) ; cahier des charges v1.27 (3.3, 3.5) ; écran Natures.
+- **Statut** : intégrée au cahier des charges v1.27
+
+## D-055 — Validation renforcée des tarifs de base et des coefficients
+- **Date** : 11/12/2026
+- **Origine** : projet Claude
+- **Contexte** : le porteur a envisagé de supprimer l'écran d'administration et de modifier le référentiel dans Supabase Studio. Écarté : sans interface, aucun garde-fou contre une erreur de saisie, qui fausserait les montants de tous les utilisateurs. L'administration est conservée, avec un garde-fou renforcé sur les opérations qui modifient les montants.
+- **Décision** :
+  - L'écran d'administration est conservé (grades, natures, casernes, grille de taux).
+  - Ajouter, corriger ou supprimer un tarif de base ou un coefficient demande une validation renforcée : une boîte de confirmation récapitule le changement (élément, ancienne et nouvelle valeur, date d'effet, recalcul des montants si la date est passée) ; le bouton « Valider » n'est actif qu'après la saisie de « JE VALIDE » (sans distinction de casse, espaces de début et de fin ignorés).
+  - Les grades, natures et casernes gardent la confirmation simple existante.
+  - Pas de confirmation par e-mail (traitement côté serveur disproportionné pour un administrateur unique).
+- **Conséquences** : specifications_ecrans.md v1.4 (6.4) ; cahier des charges v1.27 (3.6) ; écran Grille de taux (remplace l'écran provisoire « Écran en cours de refonte »).
+- **Statut** : intégrée au cahier des charges v1.27
+
+## D-056 — Un seul grade visible, changement et correction
+- **Date** : 11/12/2026
+- **Origine** : projet Claude
+- **Contexte** : les agents changent rarement de grade ; l'historique affiché dans Paramètres (D-017) alourdit l'écran. Les montants étant calculés et jamais stockés, supprimer l'historique ferait recalculer tout le passé au nouveau grade.
+- **Décision** :
+  - L'agent ne voit qu'un grade : le grade actuel et sa date d'effet, et, s'il existe, le changement programmé (« Sergent à partir du 01/01/2027 »). L'historique (`user_grade_history`) est conservé en base et continue de servir au calcul ; il n'est plus affiché.
+  - « Changer de grade » (promotion) : nouveau grade (grades actifs) et date d'effet (date du jour par défaut), postérieure à la date du dernier changement ; date passée : confirmation de D-021.
+  - « Corriger » : réservé à une erreur de saisie ; modifie le dernier changement (grade et date d'effet), en cours ou programmé. À l'ouverture, avertissement : l'option ne sert qu'en cas d'erreur de saisie ; une promotion se fait par « Changer de grade ». Date passée : confirmation de D-021.
+  - Le grade sera demandé à la création du compte ; modalités de création des comptes à spécifier au J5.
+- **Conséquences** : remplace, dans D-017, l'affichage de l'historique des grades ; D-021 et D-028 inchangées ; specifications_ecrans.md v1.4 (5) ; cahier des charges v1.27 (3.7).
+- **Statut** : intégrée au cahier des charges v1.27
+
+## D-057 — Écran Profil et casernes
+- **Date** : 11/12/2026
+- **Origine** : projet Claude
+- **Contexte** : redéfinition de l'écran Paramètres par le porteur. L'agent n'a pas besoin de connaître le détail du calcul ; afficher des taux par type d'activité alourdit l'application.
+- **Décision** :
+  - L'écran Paramètres devient « Profil » (`/profil` ; `/parametres` y renvoie).
+  - Contenu : prénom, nom, caserne (modifiables, obligatoires à l'enregistrement), e-mail (lecture seule), grade (D-056), taux d'indemnisation = tarif de base horaire du grade actuel à la date du jour (« 10,00 €/h »), changement du mot de passe, exporter mes données (J4), se déconnecter, version de l'application.
+  - Aucun coefficient ni aucun taux par type d'activité n'est affiché à l'agent (remplace la consultation des coefficients de D-041 et de la section 3.7). La ventilation des montants par nature (Accueil, Rémunération) est conservée. Les coefficients restent lisibles par tout utilisateur connecté (nécessaires au calcul dans le navigateur) : ils sont masqués, pas secrets.
+  - Caserne : liste gérée par l'administrateur (nouvelle table `casernes`, onglet « Casernes » de l'administration), sur le modèle des grades : libellé obligatoire et unique sans distinction de casse, ordre, archivage, suppression seulement si jamais utilisée (D-018).
+  - Minimisation des données (RGPD) : aucune autre donnée personnelle collectée (téléphone, adresse, date de naissance, matricule).
+- **Conséquences** : migration (`casernes`, colonnes `profiles.nom`, `profiles.prenom`, `profiles.caserne_id`) ; specifications_ecrans.md v1.4 (1, 5, 6) ; cahier des charges v1.27 (3.6, 3.7, 7, 8).
+- **Statut** : intégrée au cahier des charges v1.27
+
+## D-058 — Choix techniques de l'étape 3.9 (Profil, casernes, Natures, Grille de taux)
+- **Date** : 11/12/2026
+- **Origine** : Claude Code
+- **Contexte** : étape 3.9, application de D-054 à D-057 et des spécifications des écrans v1.4 (sections 5, 6.3, 6.4 et 6.5), branche `feat/j3-9-profil-administration`. Plan validé par le porteur.
+- **Décision** :
+  - Base (migration `20261211120000_profil_casernes.sql`) : table `casernes` (libellé unique sans distinction de casse, index `casernes_libelle_unique_ci` ; ordre ; `actif`) ; colonnes `profiles.prenom` et `profiles.nom` (100 caractères au plus, contraintes check nommées) et `profiles.caserne_id` (clé étrangère `profiles_caserne_id_fkey`, `on delete restrict`). La colonne `profiles.nom_affichage`, jamais utilisée, est supprimée (validé par le porteur avec le plan).
+  - Protection du profil : le trigger de D-008 passe en liste autorisée. Hors administrateur, une modification du profil qui touche autre chose que `prenom`, `nom` ou `caserne_id` est refusée en entier (code `42501`), y compris pour une colonne ajoutée plus tard. L'administrateur peut modifier tout profil (validé avec le plan).
+  - RLS de `casernes` : lecture pour tout utilisateur connecté (casernes archivées comprises, pour afficher celle d'un profil) ; ajout, modification et suppression par l'administrateur seul ; aucun droit pour `anon` (D-009). La suppression d'une caserne rattachée à un profil est refusée par la clé étrangère, traduite en « Cette caserne a déjà servi : archivez-la plutôt. ».
+  - Cache : les casernes sont lues sous le préfixe du référentiel ; leurs écritures ne relisent que la liste des casernes (aucun effet sur les calculs). L'enregistrement de l'identité ne relit que le profil.
+  - Profil : version de l'application lue dans `package.json` au build (`define` de Vite) et affichée telle quelle (« Version 0.0.0 » aujourd'hui) ; listes déroulantes natives pour la caserne et le grade (composant commun `ChampListe`, comme D-016) ; la caserne ou le grade archivé déjà choisi reste proposé, signalé « (Archivée) » ou « (Archivé) » ; prénom et nom comptés comme dans la base (un caractère accentué ou un emoji compte pour un).
+  - Mon grade : « Changer de grade » exige une date postérieure au dernier changement, même programmé ; « Corriger » modifie le dernier changement et exige une date postérieure au changement précédent. Tous les changements programmés sont affichés (un seul en pratique). L'avertissement de « Corriger » est affiché en tête de son formulaire. La suppression d'une ligne de l'historique n'est plus proposée : `supprimerGradeHistorique` et son hook sont retirés.
+  - Natures : champ « Code de tarif » (A, B, C, D) affiché seulement pour une nature à taux fixe ; cocher ou décocher une case le vide ; exigé seulement si le mode de calcul est modifiable (D-054). « Enregistrer » est désactivé pendant la vérification du verrou. Une seule explication pour les verrous de D-022 et D-050 (texte de la spécification 6.3). La liste affiche le mode de calcul ; une nature à taux fixe sans code est signalée « Taux fixe · code de tarif manquant ».
+  - Grille de taux : onglet et élément ouvert conservés dans l'adresse (`?vue=tarifs` ou `?vue=coefficients`, `&grade=<id>` ou `&code=<code>` ; une valeur inconnue est ignorée), pour que le bouton « retour » ramène à la liste. Validation renforcée de D-055 dans un composant réutilisable (`src/components/ConfirmationRenforcee.tsx`), demandée pour toute écriture d'un tarif de base ou d'un coefficient. Saisie avec virgule ou point ; montant à 2 décimales, coefficient à 4 ; lecture en entiers (centimes, dix-millièmes), sans imprécision des nombres à virgule. L'écran provisoire et son message « Écran en cours de refonte. » sont retirés.
+  - Tests : RLS du profil et des casernes (`tests/rls/profil-casernes.test.ts`). Les coefficients étant communs à tous, les tests de parcours qui en écrivent utilisent une année du XIXe siècle propre à leur projet Playwright (1850 sur ordinateur, 1851 sur smartphone), sans effet sur aucune activité, puis la nettoient.
+- **Conséquences** : migration et seed ; `src/types/database.ts` ; `src/data/`, `src/hooks/`, `src/lib/`, `src/components/` ; `src/features/profil/` (remplace `src/features/parametres/`), `src/features/admin/` ; `vite.config.ts`, `vitest.config.ts` ; tests unitaires, RLS et de parcours ; README et CLAUDE.md. Points à valider dans le projet Claude (textes et comportements non spécifiés, sans effet sur le calcul) :
+  1. Récapitulatif d'une nouvelle ligne de la grille : l'« ancienne valeur » est celle en vigueur à la date d'effet saisie, sinon « Aucun tarif » ou « Aucun coefficient ». Le recalcul cite la plus ancienne date d'effet passée (ancienne ou nouvelle), comme D-031.
+  2. Suppression d'un tarif de base ou d'un coefficient : message de recalcul si la date d'effet est passée, puis « Les activités concernées reprendront la valeur précédente, ou passeront en « taux manquant ». ».
+  3. Validation renforcée demandée même pour une date d'effet future, alors qu'aucun montant affiché ne change.
+  4. Si le seul grade renseigné est programmé (date future), « Changer de grade » exige une date postérieure : seul « Corriger » peut avancer sa date.
+  5. Caserne « jamais utilisée » : aucun profil ne la référence aujourd'hui ; une caserne quittée par tous ses agents redevient supprimable.
+  6. Formulations non spécifiées, reprises de l'ancienne grille ou ajoutées : « Le montant doit être un nombre, par exemple 12,50. », « Le montant a au plus 2 décimales. », « Le montant est trop élevé. », « Le coefficient doit être un nombre, par exemple 1,5. », « Le coefficient a au plus 4 décimales. », « Le coefficient est trop élevé. », « Ce champ ne doit pas dépasser 100 caractères. ».
+  7. En « Corriger », un grade archivé déjà choisi peut être conservé ; « Exporter mes données » n'est pas affiché avant le J4.
+- **Statut** : à valider

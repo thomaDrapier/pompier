@@ -48,6 +48,8 @@ export const CONTRAINTES_UNICITE = {
   coefficient: 'tarif_coefficients_code_date_unique',
   /** D-028 */
   date_effet_grade: 'user_grade_history_user_date_unique',
+  /** D-057 */
+  libelle_caserne: 'casernes_libelle_unique_ci',
 } as const
 
 export type CasDoublon = keyof typeof CONTRAINTES_UNICITE
@@ -71,25 +73,35 @@ export const CONTRAINTE_CODE_TARIF_MODE = 'activity_types_code_tarif_mode'
 export const CONTRAINTE_ASTREINTE_OU_INTERVENTION = 'activity_types_astreinte_ou_intervention'
 
 /**
- * Clés étrangères qui empêchent de supprimer un grade ou une nature déjà
- * utilisé (D-018) : par un tarif de base, un historique de grade ou une
- * activité.
+ * Clés étrangères qui empêchent de supprimer un grade, une nature ou une
+ * caserne déjà utilisé (D-018, D-057) : par un tarif de base, un historique
+ * de grade, une activité ou un profil.
  */
 export const CLES_ETRANGERES_REFERENTIEL = [
   'grade_base_rates_grade_id_fkey',
   'user_grade_history_grade_id_fkey',
   'activities_activity_type_id_fkey',
+  'profiles_caserne_id_fkey',
 ] as const
 
-/** Messages des doublons (spécifications des écrans v1.2). */
+/** Messages des doublons (spécifications des écrans v1.2 et v1.4). */
 const MESSAGES_DOUBLON: Record<CasDoublon, string> = {
   libelle_grade: 'Un grade porte déjà ce libellé.',
   libelle_nature: 'Une nature porte déjà ce libellé.',
   code_nature: 'Une nature porte déjà ce code.',
-  tarif_base: 'Un tarif de base existe déjà pour ce grade et cette date d’effet.',
-  coefficient: 'Un coefficient existe déjà pour ce code et cette date d’effet.',
+  tarif_base: 'Un tarif de base existe déjà pour ce grade à cette date d’effet.',
+  coefficient: 'Un coefficient existe déjà pour ce code à cette date d’effet.',
   date_effet_grade: 'Un grade est déjà enregistré à cette date.',
+  libelle_caserne: 'Une caserne porte déjà ce libellé.',
 }
+
+/**
+ * Explication unique des verrous de « est une astreinte » (D-022), de « est
+ * une intervention » et du code de tarif (D-050) : spécifications des écrans
+ * v1.4, section 6.3.
+ */
+const EXPLICATION_NATURE_UTILISEE =
+  'Cette nature a déjà été utilisée. Pour changer son mode de calcul, créez une nouvelle nature et archivez celle-ci.'
 
 /**
  * Erreur métier : l'astreinte saisie ou modifiée chevauche une autre astreinte
@@ -115,9 +127,10 @@ export class ErreurDoublon extends Error {
 }
 
 /**
- * Erreur métier : suppression refusée, car le grade ou la nature a déjà servi
- * (tarif de base, historique de grade ou activité, D-018). Il faut l'archiver.
- * Le message précis (« Ce grade a déjà servi… ») est choisi par l'écran.
+ * Erreur métier : suppression refusée, car le grade, la nature ou la caserne
+ * a déjà servi (tarif de base, historique de grade, activité ou profil,
+ * D-018, D-057). Il faut l'archiver. Le message précis (« Ce grade a déjà
+ * servi… ») est choisi par l'écran.
  */
 export class ErreurDejaServi extends Error {
   constructor() {
@@ -132,9 +145,7 @@ export class ErreurDejaServi extends Error {
  */
 export class ErreurAstreinteVerrouillee extends Error {
   constructor() {
-    super(
-      'Cette nature a déjà été utilisée. Pour changer ce comportement, créez une nouvelle nature et archivez celle-ci.',
-    )
+    super(EXPLICATION_NATURE_UTILISEE)
     this.name = 'ErreurAstreinteVerrouillee'
   }
 }
@@ -145,9 +156,7 @@ export class ErreurAstreinteVerrouillee extends Error {
  */
 export class ErreurModeCalculVerrouille extends Error {
   constructor() {
-    super(
-      'Cette nature a déjà été utilisée. Pour changer ce comportement, créez une nouvelle nature et archivez celle-ci.',
-    )
+    super(EXPLICATION_NATURE_UTILISEE)
     this.name = 'ErreurModeCalculVerrouille'
   }
 }
@@ -271,8 +280,9 @@ export function traduireErreur(erreur: ErreurSupabase): Error {
 }
 
 /**
- * Traduit l'erreur d'une SUPPRESSION de grade ou de nature : une violation de
- * clé étrangère signifie que l'élément a déjà servi (D-018). À la création ou
+ * Traduit l'erreur d'une SUPPRESSION de grade, de nature ou de caserne : une
+ * violation de clé étrangère signifie que l'élément a déjà servi (D-018,
+ * D-057). À la création ou
  * à la modification, la même violation aurait un autre sens (référence à un
  * élément inexistant) : d'où cette fonction distincte de traduireErreur.
  */

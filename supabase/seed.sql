@@ -4,7 +4,8 @@
 -- * TOUS LES TARIFS DE BASE SONT INVENTÉS (valeurs rondes). Ils ne
 --   correspondent à aucun barème réel et ne doivent jamais être repris.
 --   Les coefficients sont ceux du règlement intérieur (D-041).
--- * Le compte de test est fictif (adresse en @example.com, domaine réservé).
+-- * Les comptes de test sont fictifs (adresses en @example.com, domaine
+--   réservé ; prénoms, noms et casernes inventés).
 -- * Ce fichier n'est joué que par « npx supabase db reset », sur la base
 --   LOCALE. Il ne doit JAMAIS être appliqué en production.
 -- =============================================================================
@@ -31,12 +32,19 @@ insert into public.activity_types (code, libelle, est_astreinte, est_interventio
 
 
 -- -----------------------------------------------------------------------------
--- 2. Grades
+-- 2. Grades et casernes
+--    Casernes FICTIVES (D-057) : la dernière est archivée, pour tester son
+--    affichage dans le profil et son absence de la liste proposée.
 -- -----------------------------------------------------------------------------
 insert into public.grades (libelle, ordre) values
   ('Sapeur',  1),
   ('Caporal', 2),
   ('Sergent', 3);
+
+insert into public.casernes (libelle, ordre, actif) values
+  ('Caserne Alpha',   1, true),
+  ('Caserne Bravo',   2, true),
+  ('Caserne Charlie', 3, false);
 
 
 -- -----------------------------------------------------------------------------
@@ -100,8 +108,10 @@ insert into auth.identities (
   now(), now(), now()
 );
 
+-- Identité FICTIVE (D-057).
 update public.profiles
-set nom_affichage = 'Compte de test'
+set prenom = 'Camille', nom = 'Exemple',
+    caserne_id = (select id from public.casernes where libelle = 'Caserne Alpha')
 where id = '11111111-1111-4111-8111-111111111111';
 
 -- L'historique de grade et les activités du compte de test sont créés par le
@@ -147,7 +157,9 @@ insert into auth.identities (
 );
 
 update public.profiles
-set nom_affichage = 'Administrateur de test', role = 'admin', actif = true
+set prenom = 'Dominique', nom = 'Exemple',
+    caserne_id = (select id from public.casernes where libelle = 'Caserne Bravo'),
+    role = 'admin', actif = true
 where id = '22222222-2222-4222-8222-222222222222';
 
 

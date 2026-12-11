@@ -1,11 +1,13 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { CODES_TARIF_FIXE } from '@/data/conversions'
 import type { LigneNature } from '@/data/conversions'
 import { ErreurAstreinteVerrouillee, ErreurModeCalculVerrouille } from '@/data/erreurs'
 import type { SaisieNature } from '@/data/requetes-referentiel'
 import {
   BoutonsFormulaire,
+  ChampListe,
   ChampTexte,
   Confirmation,
   EtatLecture,
@@ -14,7 +16,7 @@ import {
   Section,
 } from '@/components/communs'
 import { MESSAGES, messageErreur } from '@/features/admin/messages'
-import { lireSaisieNature } from '@/features/admin/regles-admin'
+import { lireSaisieNature, texteModeCalcul } from '@/features/admin/regles-admin'
 import type { ChampNature, ChampsNature } from '@/features/admin/regles-admin'
 import {
   useChangerActifNature,
@@ -27,10 +29,13 @@ import {
 import { useEnLigne } from '@/hooks/useEnLigne'
 
 /**
- * Cases « Est une astreinte » (D-022) et « Est une intervention » (D-050) :
+ * Mode de calcul : cases « Est une astreinte » (D-022), « Est une
+ * intervention » et code de tarif (D-050) :
  * - libre : modifiables (création, ou nature qu'aucune activité n'utilise) ;
- * - verification : on demande à la base si la nature a servi, cases grisées ;
- * - verrouillee : la nature a servi, cases grisées avec l'explication.
+ * - verification : on demande à la base si la nature a servi, champs grisés
+ *   et enregistrement suspendu (le code de tarif n'est exigé que d'une nature
+ *   modifiable, D-054 : il faut savoir laquelle) ;
+ * - verrouillee : la nature a servi, champs grisés avec l'explication.
  */
 type EtatVerrou = 'libre' | 'verification' | 'verrouillee'
 
@@ -40,10 +45,13 @@ function estErreurVerrou(e: unknown): boolean {
 }
 
 // Administration › Natures — /admin/natures (spécifications 6.3).
-// Mêmes principes que les grades ; en plus, les cases « Est une astreinte »
-// (D-022) et « Est une intervention » (D-050) ne sont modifiables que si
-// aucune activité, de quelque utilisateur que ce soit, n'utilise la nature
-// (nature_utilisee). La base applique les mêmes verrous.
+// Mêmes principes que les grades ; en plus, le mode de calcul (cases « Est
+// une astreinte » et « Est une intervention », code de tarif) n'est
+// modifiable que si aucune activité, de quelque utilisateur que ce soit,
+// n'utilise la nature (nature_utilisee, D-022, D-050). La base applique les
+// mêmes verrous. Le code de tarif d'une nature à taux fixe est obligatoire à
+// l'enregistrement d'une nature modifiable : contrôle de l'interface seule
+// (D-054).
 export function NaturesScreen() {
   const natures = useNatures()
   const creer = useCreerNature()
@@ -105,7 +113,14 @@ export function NaturesScreen() {
       {ajout ? (
         <FormulaireNature
           titre="Nouvelle nature"
-          initial={{ libelle: '', code: '', ordre: '', estAstreinte: false, estIntervention: false }}
+          initial={{
+            libelle: '',
+            code: '',
+            ordre: '',
+            estAstreinte: false,
+            estIntervention: false,
+            codeTarif: '',
+          }}
           etatVerrou="libre"
           onEnregistrer={ajouter}
           onAnnuler={() => setAjout(false)}
@@ -131,7 +146,9 @@ export function NaturesScreen() {
 
       {natures.data && natures.data.length > 0 && (
         <ul aria-label="Liste des natures" className="flex flex-col gap-2">
-          {natures.data.map((nature) => (
+          {natures.data.map((nature) => {
+            const mode = texteModeCalcul(nature)
+            return (
             <li key={nature.id} className="rounded-md border p-3 text-sm">
               {enModification === nature.id ? (
                 <ModificationNature
@@ -146,9 +163,9 @@ export function NaturesScreen() {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-medium">{nature.libelle}</span>
-                    <span className="flex gap-1">
-                      {nature.est_astreinte && <Badge variant="outline">Astreinte</Badge>}
-                      {nature.est_intervention && <Badge variant="outline">Intervention</Badge>}
+                    <span className="flex flex-wrap justify-end gap-1">
+                      {/* Une nature à taux fixe sans code est une anomalie (D-054). */}
+                      <Badge variant={mode.anomalie ? 'destructive' : 'outline'}>{mode.texte}</Badge>
                       {!nature.actif && <Badge variant="secondary">Archivée</Badge>}
                     </span>
                   </div>
@@ -189,7 +206,8 @@ export function NaturesScreen() {
                 </div>
               )}
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
 
@@ -207,9 +225,8 @@ export function NaturesScreen() {
 
 /**
  * Modification d'une nature : demande d'abord à la base si la nature a servi,
- * pour griser les cases « Est une astreinte » (D-022) et « Est une
- * intervention » (D-050). La réponse est relue à chaque ouverture du
- * formulaire ; pendant la lecture, les cases sont grisées.
+ * pour griser le mode de calcul (D-022, D-050). La réponse est relue à chaque
+ * ouverture du formulaire ; pendant la lecture, les champs sont grisés.
  */
 function ModificationNature({
   nature,
@@ -231,7 +248,7 @@ function ModificationNature({
       await modifier.mutateAsync({ id: nature.id, saisie })
     } catch (e) {
       // La nature a servi entre l'ouverture du formulaire et l'enregistrement :
-      // les cases se grisent (relecture) et l'explication s'affiche.
+      // les champs se grisent (relecture) et l'explication s'affiche.
       if (estErreurVerrou(e)) void utilisee.refetch()
       throw e
     }
@@ -247,6 +264,7 @@ function ModificationNature({
         ordre: String(nature.ordre),
         estAstreinte: nature.est_astreinte,
         estIntervention: nature.est_intervention,
+        codeTarif: nature.code_tarif ?? '',
       }}
       etatVerrou={etatVerrou}
       onEnregistrer={enregistrer}
@@ -276,10 +294,13 @@ function FormulaireNature({
   const [erreur, setErreur] = useState<string | null>(null)
   const [occupe, setOccupe] = useState(false)
 
-  // Cases grisées : la valeur d'origine est conservée, quoi qu'on ait coché.
+  // Champs grisés : la valeur d'origine est conservée, quoi qu'on ait choisi.
   const casesLibres = etatVerrou === 'libre'
   const estAstreinte = casesLibres ? champs.estAstreinte : initial.estAstreinte
   const estIntervention = casesLibres ? champs.estIntervention : initial.estIntervention
+  const codeTarif = casesLibres ? champs.codeTarif : initial.codeTarif
+  // D-041, D-054 : le code de tarif n'est proposé qu'à une nature à taux fixe.
+  const tauxFixe = !estAstreinte && !estIntervention
   // D-032 : les deux cases s'excluent ; cocher l'une grise l'autre. Sans
   // objet quand le verrou grise déjà les deux.
   const astreinteExclue = casesLibres && estIntervention && !estAstreinte
@@ -290,7 +311,10 @@ function FormulaireNature({
   async function soumettre(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setErreur(null)
-    const lecture = lireSaisieNature({ ...champs, estAstreinte, estIntervention })
+    const lecture = lireSaisieNature(
+      { ...champs, estAstreinte, estIntervention, codeTarif },
+      casesLibres,
+    )
     setErreurs(lecture.erreurs)
     if (lecture.saisie === null) return
     if (!enLigne) {
@@ -301,8 +325,8 @@ function FormulaireNature({
     try {
       await onEnregistrer(lecture.saisie)
     } catch (e) {
-      // L'explication du verrou est déjà affichée sous les cases une fois
-      // celles-ci grisées : elle n'est pas répétée en bas du formulaire.
+      // L'explication du verrou est déjà affichée sous les champs une fois
+      // ceux-ci grisés : elle n'est pas répétée en bas du formulaire.
       setErreur(estErreurVerrou(e) ? null : messageErreur(e))
       setOccupe(false)
     }
@@ -345,7 +369,11 @@ function FormulaireNature({
                   ? idExclusion
                   : undefined
             }
-            onChange={(e) => setChamps((c) => ({ ...c, estAstreinte: e.target.checked }))}
+            // Cocher ou décocher une case vide le code de tarif : le champ
+            // réapparaît vide quand la nature redevient à taux fixe (6.3).
+            onChange={(e) =>
+              setChamps((c) => ({ ...c, estAstreinte: e.target.checked, codeTarif: '' }))
+            }
           />
           <label htmlFor={idCase} className="text-sm font-medium">
             Est une astreinte
@@ -369,7 +397,9 @@ function FormulaireNature({
                   ? idExclusion
                   : undefined
             }
-            onChange={(e) => setChamps((c) => ({ ...c, estIntervention: e.target.checked }))}
+            onChange={(e) =>
+              setChamps((c) => ({ ...c, estIntervention: e.target.checked, codeTarif: '' }))
+            }
           />
           <label htmlFor={idCaseIntervention} className="text-sm font-medium">
             Est une intervention
@@ -380,14 +410,31 @@ function FormulaireNature({
             {MESSAGES.astreinteEtIntervention}
           </p>
         )}
-        {etatVerrou === 'verrouillee' && (
-          <p id={idExplication} className="text-sm text-muted-foreground">
-            {MESSAGES.astreinteVerrouillee}
-          </p>
-        )}
       </div>
+      {tauxFixe && (
+        <ChampListe
+          libelle="Code de tarif"
+          valeur={codeTarif}
+          options={CODES_TARIF_FIXE.map((code) => ({ valeur: code, libelle: code }))}
+          // Nature utilisée sans code (D-054) : champ vide et verrouillé.
+          invite={casesLibres ? 'Choisir…' : 'Aucun'}
+          desactive={!casesLibres}
+          idDescription={etatVerrou === 'verrouillee' ? idExplication : undefined}
+          onChange={(code) => setChamps((c) => ({ ...c, codeTarif: code }))}
+          erreur={erreurs.codeTarif}
+        />
+      )}
+      {etatVerrou === 'verrouillee' && (
+        <p id={idExplication} className="text-sm text-muted-foreground">
+          {MESSAGES.modeCalculVerrouille}
+        </p>
+      )}
       <MessageErreur message={erreur} />
-      <BoutonsFormulaire occupe={occupe} onAnnuler={onAnnuler} />
+      <BoutonsFormulaire
+        occupe={occupe}
+        desactive={etatVerrou === 'verification'}
+        onAnnuler={onAnnuler}
+      />
     </form>
   )
 }
