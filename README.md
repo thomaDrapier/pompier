@@ -68,13 +68,16 @@ avec une adresse fictive (par exemple `prenom@example.test`) et un mot de passe
 d'au moins 8 caractères, en cochant « Auto Confirm User ». Se connecter ensuite sur
 http://localhost:5173 (`npm run dev`).
 
-**Grade de l'utilisateur** : il se renseigne dans l'application, écran **Paramètres**
-(`/parametres`, menu « Paramètres ») : grade et date d'effet, puis historique des
-promotions (D-017). Il n'est plus nécessaire de saisir `user_grade_history` dans le
-Studio. Tant qu'aucun grade n'est renseigné, les activités sont en « taux manquant ».
+**Profil de l'utilisateur** : prénom, nom, caserne et grade se renseignent dans
+l'application, écran **Profil** (`/profil`, menu « Profil » ; l'ancienne adresse
+`/parametres` y renvoie, D-057). « Changer de grade » sert aux promotions,
+« Corriger » aux erreurs de saisie (D-056) ; l'historique des grades reste en base
+pour le calcul, mais n'est plus affiché. Il n'est plus nécessaire de saisir
+`user_grade_history` dans le Studio. Tant qu'aucun grade n'est renseigné, les
+activités sont en « taux manquant ».
 
 Les e-mails envoyés par Supabase local (réinitialisation du mot de passe, y compris
-« Changer le mot de passe » dans Paramètres) ne partent pas : ils arrivent dans
+« Changer le mot de passe » dans le Profil) ne partent pas : ils arrivent dans
 **Mailpit**, http://127.0.0.1:54324.
 
 ## Base de données
@@ -154,6 +157,32 @@ grille de taux par grade et par nature :
   Un grade utilisé par un tarif de base ne peut pas être supprimé
   (`grade_base_rates_grade_id_fkey`, `23503`, D-018).
 
+La sixième, `…_verrou_mode_calcul.sql` (J3, étape 3.8, D-050, D-053), verrouille
+`est_intervention` et `code_tarif` d'une nature dès qu'une activité l'utilise, sur
+le modèle du verrou de D-022 (code `SPV02`, message `mode_calcul_verrouille`).
+
+La septième, `…_profil_casernes.sql` (J3, étape 3.9, D-057, D-058), ajoute
+l'identité du profil et les casernes :
+
+- **`casernes`** : libellé, ordre et archivage (`actif`), sur le modèle des grades.
+  Lecture pour tout utilisateur connecté (casernes archivées comprises), écriture
+  par l'administrateur, aucun droit pour `anon` (D-009) ;
+- **`profiles.prenom`**, **`profiles.nom`** (100 caractères au plus) et
+  **`profiles.caserne_id`** ; la colonne `nom_affichage`, inutilisée, est supprimée ;
+- **protection du profil en liste autorisée** : hors administrateur, une
+  modification qui touche autre chose que le prénom, le nom ou la caserne est
+  refusée en entier (code `42501`) ; l'administrateur peut modifier tout profil ;
+- contraintes nommées :
+
+  | Règle | Nom | Code |
+  | --- | --- | --- |
+  | Libellé de caserne unique, sans distinction de casse, archivées comprises | `casernes_libelle_unique_ci` | `23505` |
+  | Prénom de 100 caractères au plus | `profiles_prenom_longueur` | `23514` |
+  | Nom de 100 caractères au plus | `profiles_nom_longueur` | `23514` |
+
+  Une caserne rattachée à un profil ne peut pas être supprimée
+  (`profiles_caserne_id_fkey`, `23503`, D-018) : il faut l'archiver.
+
 ### Données de test (seed)
 
 `supabase/seed.sql` est joué après les migrations par `npx supabase db reset`,
@@ -166,16 +195,18 @@ Tout y est **fictif** :
   taux) », volontairement sans code de tarif, pour produire des « taux
   manquant ». Aucune garde (D-042) ;
 - 3 grades : Sapeur, Caporal, Sergent ;
+- 3 casernes : Caserne Alpha et Caserne Bravo (actives), Caserne Charlie
+  (archivée) ;
 - des tarifs de base au 01/01/2025 (Sapeur 10,00 €/h, Caporal 11,00 €/h, Sergent
   12,00 €/h), puis au 01/07/2026 (12,00, 13,00 et 14,00 €/h). **Ces tarifs sont
   inventés** (valeurs rondes) et ne correspondent à aucun barème réel ;
 - les coefficients du règlement intérieur au 01/01/2025 : A = 1, B = 2, C = 1,5,
   D = 0,75, ASTREINTE = 0,09 (D-041) ;
-- un compte de test, `demo@example.com` / `demo-spv-local`, avec un **jeu de
-  démonstration** (ci-dessous) ;
+- un compte de test, `demo@example.com` / `demo-spv-local` (Camille Exemple,
+  Caserne Alpha), avec un **jeu de démonstration** (ci-dessous) ;
 - un compte administrateur de test, `admin@example.com` / `admin-spv-local`
-  (rôle `admin`, actif, sans historique de grade), pour les écrans
-  d'administration.
+  (Dominique Exemple, Caserne Bravo ; rôle `admin`, actif, sans historique de
+  grade), pour les écrans d'administration.
 
 Après un `db reset`, on peut donc se connecter directement avec ces comptes sur
 http://localhost:5173. Comme le reste du seed, ils ne doivent **jamais** exister en
@@ -228,8 +259,9 @@ dans le Studio (SQL Editor, http://127.0.0.1:54323 en local) :
 update profiles set role = 'admin' where id = '<uuid du compte>';
 ```
 
-L'uuid se lit dans Authentication > Users. Depuis l'application, seul un
-administrateur peut modifier le rôle ou le statut actif d'un profil.
+L'uuid se lit dans Authentication > Users. Côté base, un utilisateur ne modifie
+dans son profil que son prénom, son nom et sa caserne (D-057) ; seul un
+administrateur peut modifier le rôle, le statut actif ou le profil d'un autre.
 
 Les contraintes et la RLS sont vérifiées automatiquement par `npm run test:rls`
 (voir « Tests »).
@@ -244,8 +276,8 @@ de s'exécuter si l'API ou la base visée n'est pas locale (127.0.0.1 / localhos
 | Commande | Contenu |
 | --- | --- |
 | `npm run test` | Tests unitaires Vitest (`src/**/*.test.ts(x)`), dans un DOM simulé, sans Supabase. |
-| `npm run test:rls` | Sécurité de la base (`tests/rls/`) : isolation des données entre utilisateurs, référentiel en lecture seule, rôle protégé, visiteur non connecté refusé, contraintes, refus du chevauchement de deux astreintes (D-010), requêtes de l'application (`src/data/requetes.ts`), règles du référentiel (`tests/rls/referentiel.test.ts` : doublons, taux négatif, suppression d'un élément utilisé, verrou de « est une astreinte », `nature_utilisee`, historique de grades, lecture du rôle, indicateur « est une intervention »). Passe par l'API avec la clé publique, comme l'application. |
-| `npm run test:e2e` | Parcours Playwright (`tests/e2e/`) sur l'application buildée (`vite preview`, port 4173), en format ordinateur et smartphone (Pixel 7) : authentification, réinitialisation du mot de passe par le lien reçu dans Mailpit, liste des activités, saisie, modification et suppression ; administration (menu et accès réservé, grades, natures, grille de taux, natures archivées dans la saisie) ; paramètres (grade et historique, recalcul des montants, taux du grade, « Changer le mot de passe » vérifié dans Mailpit). Les tests d'activités créent leurs comptes et leur attribuent le grade « Sapeur » du seed ; les tests d'administration créent leurs propres comptes administrateurs et un référentiel fictif suffixé, supprimé à la fin, et vérifient la connexion du compte `admin@example.com` : **le seed doit être présent** (`npx supabase db reset`). Première fois : `npx playwright install chromium`. Rapport : `npx playwright show-report`. |
+| `npm run test:rls` | Sécurité de la base (`tests/rls/`) : isolation des données entre utilisateurs, référentiel en lecture seule, rôle protégé, visiteur non connecté refusé, contraintes, refus du chevauchement de deux astreintes (D-010), requêtes de l'application (`src/data/requetes.ts`), règles du référentiel (`tests/rls/referentiel.test.ts` : doublons, taux négatif, suppression d'un élément utilisé, verrou de « est une astreinte », `nature_utilisee`, historique de grades, lecture du rôle, indicateur « est une intervention »), profil et casernes (`tests/rls/profil-casernes.test.ts` : prénom, nom et caserne modifiables par l'utilisateur, rôle, statut actif et profil d'un autre protégés, casernes en lecture pour les connectés et en écriture pour l'administrateur, suppression d'une caserne rattachée refusée). Passe par l'API avec la clé publique, comme l'application. |
+| `npm run test:e2e` | Parcours Playwright (`tests/e2e/`) sur l'application buildée (`vite preview`, port 4173), en format ordinateur et smartphone (Pixel 7) : authentification, réinitialisation du mot de passe par le lien reçu dans Mailpit, liste des activités, saisie, modification et suppression ; administration (menu et accès réservé, grades, natures et code de tarif, casernes, grille de taux avec la validation « JE VALIDE », natures archivées dans la saisie) ; profil (identité et caserne, changer de grade et corriger, recalcul des montants, taux d'indemnisation, « Changer le mot de passe » vérifié dans Mailpit, ancienne adresse `/parametres`). Les coefficients étant communs à tous, le test qui en écrit utilise l'année 1850 (ordinateur) ou 1851 (smartphone), sans effet sur aucune activité, puis la nettoie. Les tests d'activités créent leurs comptes et leur attribuent le grade « Sapeur » du seed ; les tests d'administration créent leurs propres comptes administrateurs et un référentiel fictif suffixé, supprimé à la fin, et vérifient la connexion du compte `admin@example.com` : **le seed doit être présent** (`npx supabase db reset`). Première fois : `npx playwright install chromium`. Rapport : `npx playwright show-report`. |
 
 La base des tests RLS est lue dans `SUPABASE_DB_URL`, à défaut
 `postgresql://postgres:postgres@127.0.0.1:54322/postgres` (valeur de
@@ -267,12 +299,14 @@ Routage côté navigateur avec React Router (D-013) :
 | `/connexion`, `/mot-de-passe-oublie`, `/nouveau-mot-de-passe` | Authentification |
 | `/activites?mois=AAAA-MM&nature=<id>` | Liste des activités d'un mois, filtre facultatif |
 | `/activites/nouvelle`, `/activites/<id>` | Saisie, modification |
-| `/parametres` | Paramètres : grade et historique de grades, taux du grade, compte |
+| `/profil` | Profil : identité et caserne, grade, taux d'indemnisation, compte |
+| `/parametres` | Ancienne adresse de l'écran Paramètres : renvoie vers `/profil` |
 | `/admin` | Administration : redirige vers `/admin/grades` |
-| `/admin/grades`, `/admin/natures` | Administration des grades, des natures |
-| `/admin/taux?grade=<id>&nature=<id>` | Grille de taux d'un grade ; avec `nature`, historique du couple |
+| `/admin/grades`, `/admin/natures`, `/admin/casernes` | Administration des grades, des natures, des casernes |
+| `/admin/taux?vue=tarifs&grade=<id>` | Grille de taux, onglet « Tarifs de base » ; avec `grade`, historique du grade |
+| `/admin/taux?vue=coefficients&code=<code>` | Grille de taux, onglet « Coefficients » ; avec `code`, historique du code |
 
-Les adresses d'activités, de paramètres et d'administration sont protégées : sans session,
+Les adresses d'activités, du profil et d'administration sont protégées : sans session,
 l'application renvoie vers `/connexion`, puis ramène à l'adresse demandée. Les
 adresses `/admin/…` affichent « Accès réservé à l'administrateur » à tout autre
 utilisateur (la base refuse de toute façon ses écritures, RLS). En recette, Cloudflare renvoie

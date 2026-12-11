@@ -55,12 +55,20 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 
 ## Règles métier non négociables
 - Référentiel unique et commun (tables `grades`, `activity_types`, `grade_base_rates`,
-  `tarif_coefficients`, D-041) : aucun taux personnalisé ; seul l'administrateur le
-  modifie.
+  `tarif_coefficients`, D-041, et `casernes`, D-057) : aucun taux personnalisé ; seul
+  l'administrateur le modifie.
 - Tarifs de base et coefficients à date d'effet : un changement de barème ajoute une
   ligne et n'écrase jamais l'historique ; seule la correction d'une erreur de saisie par
   l'administrateur modifie ou supprime une ligne existante (D-019). Les montants passés
   ne changent que par une date d'effet passée, une correction ou une suppression (D-021).
+- Toute écriture d'un tarif de base ou d'un coefficient (ajout, correction,
+  suppression) passe par la validation renforcée : récapitulatif, puis saisie de
+  « JE VALIDE » (D-055).
+- Profil : un utilisateur ne modifie dans `profiles` que son prénom, son nom et sa
+  caserne ; jamais son rôle, son statut actif ni le profil d'un autre. Contrôle en
+  base (trigger et RLS), pas seulement dans l'interface (D-008, D-057).
+- Aucun coefficient ni taux par type d'activité n'est affiché à l'agent : seul son
+  taux d'indemnisation (tarif de base horaire de son grade actuel) l'est (D-057).
 - Ne JAMAIS coder un taux en dur, ni en inventer un, ni inventer une règle du SDIS.
 - Durée nette d'astreinte = durée de (union des astreintes) privée de
   (union de toutes les autres activités, quelle que soit leur nature).
