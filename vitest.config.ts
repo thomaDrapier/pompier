@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
@@ -6,7 +7,15 @@ import { defineConfig } from 'vitest/config'
 // Exécutés dans un DOM simulé (jsdom), sans navigateur ni Supabase.
 // Les tests de sécurité (tests/rls/) et de parcours (tests/e2e/) ont leur
 // propre configuration.
+// Même version qu'au build (vite.config.ts), pour les écrans rendus en test.
+const { version } = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf-8'),
+) as { version: string }
+
 export default defineConfig({
+  define: {
+    __VERSION_APPLICATION__: JSON.stringify(version),
+  },
   plugins: [react()],
   resolve: {
     alias: {

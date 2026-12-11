@@ -295,10 +295,10 @@ describe('d. Rôle et statut actif protégés (D-008)', () => {
     expect(await lireEnBase('profiles', 'actif', a.id)).toBe(true)
   })
 
-  it('A peut modifier son nom d’affichage', async () => {
+  it('A peut modifier son prénom et son nom (D-057 ; détail dans profil-casernes.test.ts)', async () => {
     const { data, error } = await a.client
       .from('profiles')
-      .update({ nom_affichage: 'Utilisateur A (test)' })
+      .update({ prenom: 'Prénom A', nom: 'Nom A' })
       .eq('id', a.id)
       .select('id')
     expect(error).toBeNull()
@@ -415,6 +415,7 @@ describe('f. Droits de l’administrateur', () => {
 describe('g. Visiteur non connecté (D-009)', () => {
   const tables = [
     'profiles',
+    'casernes',
     'grades',
     'activity_types',
     'grade_base_rates',

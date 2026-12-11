@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formaterCoefficient,
   formaterDate,
   formaterDuree,
   formaterHeure,
@@ -25,6 +26,22 @@ describe('formaterTaux et formaterJour (taux et dates d’effet)', () => {
   it('écrit une date d’effet « JJ/MM/AAAA », sans conversion de fuseau', () => {
     expect(formaterJour('2026-01-01')).toBe('01/01/2026')
     expect(formaterJour('2027-07-31')).toBe('31/07/2027')
+  })
+})
+
+describe('formaterCoefficient (grille de taux, 6.4)', () => {
+  it('écrit au plus 4 décimales, sans zéros inutiles (coefficients fictifs)', () => {
+    expect(formaterCoefficient(1.5)).toBe('1,5')
+    expect(formaterCoefficient(0.09)).toBe('0,09')
+    expect(formaterCoefficient(2)).toBe('2')
+    expect(formaterCoefficient(0)).toBe('0')
+    expect(formaterCoefficient(1.2345)).toBe('1,2345')
+    expect(formaterCoefficient(1.05)).toBe('1,05')
+  })
+
+  it('ne laisse pas paraître l’imprécision des nombres à virgule', () => {
+    expect(formaterCoefficient(0.1 + 0.2)).toBe('0,3')
+    expect(formaterCoefficient(1.1 * 3)).toBe('3,3')
   })
 })
 

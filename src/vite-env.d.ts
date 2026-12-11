@@ -9,3 +9,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+// Version de l'application, lue dans package.json au build (vite.config.ts,
+// option define) et affichée dans le profil (spécifications 5.4).
+declare const __VERSION_APPLICATION__: string

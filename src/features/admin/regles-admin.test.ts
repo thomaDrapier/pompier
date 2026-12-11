@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   MESSAGE_CHAMP_OBLIGATOIRE,
+  MESSAGE_CODE_TARIF_OBLIGATOIRE,
   MESSAGE_DATE_INVALIDE,
   MESSAGE_ORDRE_ENTIER,
   lireDateEffet,
   lireOrdre,
+  lireSaisieCaserne,
   lireSaisieGrade,
   lireSaisieNature,
   lireTexte,
+  texteModeCalcul,
 } from './regles-admin'
 
 describe('lireTexte (libellé, code)', () => {
@@ -80,30 +83,102 @@ describe('lireSaisieGrade', () => {
 })
 
 describe('lireSaisieNature', () => {
-  it('renvoie la saisie nettoyée, indicateur d’astreinte compris', () => {
-    expect(
-      lireSaisieNature({
-        libelle: ' Manœuvre ',
-        code: ' man ',
-        ordre: '3',
-        estAstreinte: true,
+  const nature = {
+    libelle: ' Manœuvre ',
+    code: ' man ',
+    ordre: '3',
+    estAstreinte: false,
+    estIntervention: false,
+    codeTarif: 'D',
+  }
+
+  it('renvoie la saisie nettoyée, code de tarif compris (taux fixe)', () => {
+    expect(lireSaisieNature(nature, true)).toEqual({
+      saisie: {
+        libelle: 'Manœuvre',
+        code: 'man',
+        ordre: 3,
+        estAstreinte: false,
         estIntervention: false,
-      }),
-    ).toEqual({
-      saisie: { libelle: 'Manœuvre', code: 'man', ordre: 3, estAstreinte: true, estIntervention: false },
+        codeTarif: 'D',
+      },
       erreurs: {},
     })
   })
 
   it('signale un code fait d’espaces', () => {
-    const lecture = lireSaisieNature({
-      libelle: 'Manœuvre',
-      code: '  ',
-      ordre: '3',
-      estAstreinte: false,
-      estIntervention: false,
-    })
+    const lecture = lireSaisieNature({ ...nature, code: '  ' }, true)
     expect(lecture.saisie).toBeNull()
     expect(lecture.erreurs).toEqual({ code: MESSAGE_CHAMP_OBLIGATOIRE })
+  })
+
+  it('D-054 : une nature à taux fixe modifiable exige un code de tarif', () => {
+    const lecture = lireSaisieNature({ ...nature, codeTarif: '' }, true)
+    expect(lecture.saisie).toBeNull()
+    expect(lecture.erreurs).toEqual({ codeTarif: MESSAGE_CODE_TARIF_OBLIGATOIRE })
+    expect(MESSAGE_CODE_TARIF_OBLIGATOIRE).toBe('Choisissez un code de tarif.')
+  })
+
+  it('D-054 : un code de tarif inconnu est refusé comme un code absent', () => {
+    expect(lireSaisieNature({ ...nature, codeTarif: 'ASTREINTE' }, true).erreurs).toEqual({
+      codeTarif: MESSAGE_CODE_TARIF_OBLIGATOIRE,
+    })
+    expect(lireSaisieNature({ ...nature, codeTarif: 'E' }, true).saisie).toBeNull()
+  })
+
+  it('D-041 : une astreinte ou une intervention est enregistrée sans code de tarif (null)', () => {
+    const astreinte = lireSaisieNature({ ...nature, estAstreinte: true, codeTarif: '' }, true)
+    expect(astreinte.erreurs).toEqual({})
+    expect(astreinte.saisie?.codeTarif).toBeNull()
+
+    // Un code resté dans le champ est effacé : le champ est masqué.
+    const intervention = lireSaisieNature({ ...nature, estIntervention: true, codeTarif: 'A' }, true)
+    expect(intervention.saisie?.codeTarif).toBeNull()
+  })
+
+  it('D-050, D-054 : mode de calcul verrouillé, le code de tarif n’est ni exigé ni envoyé', () => {
+    const lecture = lireSaisieNature({ ...nature, codeTarif: '' }, false)
+    expect(lecture.erreurs).toEqual({})
+    expect(lecture.saisie).not.toBeNull()
+    expect(lecture.saisie).not.toHaveProperty('codeTarif')
+  })
+})
+
+describe('texteModeCalcul (spécifications 6.3)', () => {
+  const base = { est_astreinte: false, est_intervention: false, code_tarif: null }
+
+  it('astreinte, intervention, taux fixe avec son code', () => {
+    expect(texteModeCalcul({ ...base, est_astreinte: true })).toEqual({
+      texte: 'Astreinte',
+      anomalie: false,
+    })
+    expect(texteModeCalcul({ ...base, est_intervention: true })).toEqual({
+      texte: 'Intervention',
+      anomalie: false,
+    })
+    expect(texteModeCalcul({ ...base, code_tarif: 'D' })).toEqual({
+      texte: 'Taux fixe · D',
+      anomalie: false,
+    })
+  })
+
+  it('taux fixe sans code de tarif : anomalie signalée (D-054)', () => {
+    expect(texteModeCalcul(base)).toEqual({
+      texte: 'Taux fixe · code de tarif manquant',
+      anomalie: true,
+    })
+  })
+})
+
+describe('lireSaisieCaserne (D-057)', () => {
+  it('mêmes règles que les grades : libellé nettoyé, ordre entier', () => {
+    expect(lireSaisieCaserne({ libelle: ' Caserne Alpha ', ordre: '2' })).toEqual({
+      saisie: { libelle: 'Caserne Alpha', ordre: 2 },
+      erreurs: {},
+    })
+    expect(lireSaisieCaserne({ libelle: '', ordre: 'x' }).erreurs).toEqual({
+      libelle: MESSAGE_CHAMP_OBLIGATOIRE,
+      ordre: MESSAGE_ORDRE_ENTIER,
+    })
   })
 })

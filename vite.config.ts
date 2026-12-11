@@ -1,11 +1,21 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// Version de l'application, lue dans package.json (seule source) et affichée
+// dans le profil (spécifications 5.4) : remplacée dans le code au build.
+const { version } = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf-8'),
+) as { version: string }
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __VERSION_APPLICATION__: JSON.stringify(version),
+  },
   plugins: [
     react(),
     tailwindcss(),

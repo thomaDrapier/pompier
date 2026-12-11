@@ -5,17 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cles } from '@/data/cles'
 import { ErreurAstreinteVerrouillee, ErreurDejaServi, ErreurDoublon } from '@/data/erreurs'
 import {
+  useCreerCaserne,
   useCreerGrade,
   useCreerCoefficient,
   useCreerTarifBase,
   useModifierNature,
   useNatureUtilisee,
+  useSupprimerCaserne,
   useSupprimerGrade,
 } from '@/hooks/useAdministrationReferentiel'
 import {
   useAjouterGradeHistorique,
-  useSupprimerGradeHistorique,
+  useCorrigerGradeHistorique,
 } from '@/hooks/useEcritureHistoriqueGrades'
+import { useModifierIdentite } from '@/hooks/useEcritureProfil'
 import { useProfil } from '@/hooks/useProfil'
 
 // Supabase simulé : les fonctions de src/data/requetes-referentiel.ts sont
@@ -40,10 +43,15 @@ const requetes = vi.hoisted(() => ({
   creerCoefficient: vi.fn(),
   corrigerCoefficient: vi.fn(),
   supprimerCoefficient: vi.fn(),
+  lireCasernes: vi.fn(),
+  creerCaserne: vi.fn(),
+  modifierCaserne: vi.fn(),
+  changerActifCaserne: vi.fn(),
+  supprimerCaserne: vi.fn(),
   ajouterGradeHistorique: vi.fn(),
   corrigerGradeHistorique: vi.fn(),
-  supprimerGradeHistorique: vi.fn(),
   lireProfil: vi.fn(),
+  modifierIdentite: vi.fn(),
 }))
 vi.mock('@/data/requetes-referentiel', () => requetes)
 
@@ -126,13 +134,38 @@ describe('invalidations après une écriture', () => {
     expect(cles.natureUtilisee('n').slice(0, 1)).toEqual(cles.referentiel)
   })
 
-  it('une écriture refusée n’invalide rien', async () => {
-    requetes.supprimerGradeHistorique.mockRejectedValue(new Error('refus'))
+  it('une écriture de caserne ne relit que la liste des casernes (sans effet sur les calculs)', async () => {
+    requetes.creerCaserne.mockResolvedValue({ id: 'k1' })
     const espion = vi.spyOn(client, 'invalidateQueries')
-    const { result } = renderHook(() => useSupprimerGradeHistorique(), { wrapper: enveloppe })
+    const { result } = renderHook(() => useCreerCaserne(), { wrapper: enveloppe })
+
+    await act(() => result.current.mutateAsync({ libelle: 'Caserne Delta', ordre: 4 }))
+
+    expect(requetes.creerCaserne).toHaveBeenCalledWith({ libelle: 'Caserne Delta', ordre: 4 })
+    expect(clesInvalidees(espion)).toEqual([cles.casernes])
+  })
+
+  it('l’identité est enregistrée pour l’utilisateur connecté, puis son profil est relu', async () => {
+    requetes.modifierIdentite.mockResolvedValue({})
+    const espion = vi.spyOn(client, 'invalidateQueries')
+    const { result } = renderHook(() => useModifierIdentite(), { wrapper: enveloppe })
+
+    const saisie = { prenom: 'Camille', nom: 'Exemple', caserneId: 'k1' }
+    await act(() => result.current.mutateAsync(saisie))
+
+    expect(requetes.modifierIdentite).toHaveBeenCalledWith('u1', saisie)
+    expect(clesInvalidees(espion)).toEqual([cles.profil('u1')])
+  })
+
+  it('une écriture refusée n’invalide rien', async () => {
+    requetes.corrigerGradeHistorique.mockRejectedValue(new Error('refus'))
+    const espion = vi.spyOn(client, 'invalidateQueries')
+    const { result } = renderHook(() => useCorrigerGradeHistorique(), { wrapper: enveloppe })
 
     await act(async () => {
-      await result.current.mutateAsync('h1').catch(() => {})
+      await result.current
+        .mutateAsync({ id: 'h1', saisie: { gradeId: 'g', dateEffet: '2026-01-01' } })
+        .catch(() => {})
     })
 
     expect(espion).not.toHaveBeenCalled()
@@ -159,6 +192,18 @@ describe('erreurs typées exposées par les hooks', () => {
 
     await act(async () => {
       await result.current.mutateAsync('g1').catch(() => {})
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toBeInstanceOf(ErreurDejaServi)
+  })
+
+  it('suppression d’une caserne déjà rattachée à un profil (D-057)', async () => {
+    requetes.supprimerCaserne.mockRejectedValue(new ErreurDejaServi())
+    const { result } = renderHook(() => useSupprimerCaserne(), { wrapper: enveloppe })
+
+    await act(async () => {
+      await result.current.mutateAsync('k1').catch(() => {})
     })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -194,10 +239,18 @@ describe('lectures', () => {
   })
 
   it('useProfil lit le profil de l’utilisateur connecté', async () => {
-    requetes.lireProfil.mockResolvedValue({ role: 'admin', actif: true, estAdmin: true })
+    requetes.lireProfil.mockResolvedValue({
+      role: 'admin',
+      actif: true,
+      estAdmin: true,
+      prenom: 'Dominique',
+      nom: 'Exemple',
+      caserneId: 'k1',
+    })
     const { result } = renderHook(() => useProfil(), { wrapper: enveloppe })
 
     await waitFor(() => expect(result.current.data?.estAdmin).toBe(true))
+    expect(result.current.data?.prenom).toBe('Dominique')
     expect(requetes.lireProfil).toHaveBeenCalledWith('u1')
   })
 })

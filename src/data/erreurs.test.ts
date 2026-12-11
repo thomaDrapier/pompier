@@ -56,7 +56,7 @@ function unicite(contrainte: string) {
   }
 }
 
-describe('traduireErreur : doublons (D-023, D-024, D-026, D-028, D-041)', () => {
+describe('traduireErreur : doublons (D-023, D-024, D-026, D-028, D-041, D-057)', () => {
   it.each([
     ['grades_libelle_unique_ci', 'libelle_grade', 'Un grade porte déjà ce libellé.'],
     ['activity_types_libelle_unique_ci', 'libelle_nature', 'Une nature porte déjà ce libellé.'],
@@ -64,14 +64,15 @@ describe('traduireErreur : doublons (D-023, D-024, D-026, D-028, D-041)', () => 
     [
       'grade_base_rates_grade_date_unique',
       'tarif_base',
-      'Un tarif de base existe déjà pour ce grade et cette date d’effet.',
+      'Un tarif de base existe déjà pour ce grade à cette date d’effet.',
     ],
     [
       'tarif_coefficients_code_date_unique',
       'coefficient',
-      'Un coefficient existe déjà pour ce code et cette date d’effet.',
+      'Un coefficient existe déjà pour ce code à cette date d’effet.',
     ],
     ['user_grade_history_user_date_unique', 'date_effet_grade', 'Un grade est déjà enregistré à cette date.'],
+    ['casernes_libelle_unique_ci', 'libelle_caserne', 'Une caserne porte déjà ce libellé.'],
   ])('reconnaît la contrainte %s comme le doublon « %s »', (contrainte, cas, message) => {
     const erreur = traduireErreur(unicite(contrainte))
 
@@ -176,9 +177,16 @@ describe('traduireErreur : verrou du mode de calcul (D-050)', () => {
       ErreurDonnees,
     )
   })
+
+  it('les deux verrous portent la même explication (spécifications 6.3)', () => {
+    const explication =
+      'Cette nature a déjà été utilisée. Pour changer son mode de calcul, créez une nouvelle nature et archivez celle-ci.'
+    expect(new ErreurAstreinteVerrouillee().message).toBe(explication)
+    expect(new ErreurModeCalculVerrouille().message).toBe(explication)
+  })
 })
 
-describe('traduireErreurSuppression : élément déjà utilisé (D-018)', () => {
+describe('traduireErreurSuppression : élément déjà utilisé (D-018, D-057)', () => {
   function cleEtrangere(contrainte: string, table: string) {
     return {
       code: '23503',
@@ -190,6 +198,7 @@ describe('traduireErreurSuppression : élément déjà utilisé (D-018)', () => 
     ['grade_base_rates_grade_id_fkey', 'grades'],
     ['user_grade_history_grade_id_fkey', 'grades'],
     ['activities_activity_type_id_fkey', 'activity_types'],
+    ['profiles_caserne_id_fkey', 'casernes'],
   ])('reconnaît la clé étrangère %s', (contrainte, table) => {
     expect(traduireErreurSuppression(cleEtrangere(contrainte, table))).toBeInstanceOf(ErreurDejaServi)
   })

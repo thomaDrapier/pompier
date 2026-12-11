@@ -2,6 +2,7 @@
 // aux types du moteur de calcul (src/engine/). Fonctions pures : ni React,
 // ni appel à Supabase.
 
+import { CODES_TARIF } from '@/engine'
 import type {
   ActiviteEntree,
   CodeTarif,
@@ -21,6 +22,7 @@ export type LigneGrade = Tables['grades']['Row']
 export type LigneTarifBase = Tables['grade_base_rates']['Row']
 export type LigneCoefficient = Tables['tarif_coefficients']['Row']
 export type LigneHistoriqueGrade = Tables['user_grade_history']['Row']
+export type LigneCaserne = Tables['casernes']['Row']
 
 // Écart toléré entre « valeur × 10^n » et l'entier le plus proche. Les nombres
 // à virgule ne sont pas exacts en JavaScript (12,34 × 100 donne 1233,9999…) :
@@ -60,17 +62,17 @@ export function coefficientEnDixMilliemes(coefficient: number): number {
   return versEntier(coefficient, 10_000, 'Coefficient', 4)
 }
 
-const CODES_TARIF_FIXE: readonly string[] = ['A', 'B', 'C', 'D']
-const CODES_TARIF: readonly string[] = [...CODES_TARIF_FIXE, 'ASTREINTE']
+/** Codes de tarif d'une nature à taux fixe, dans l'ordre des listes (D-041). */
+export const CODES_TARIF_FIXE: readonly CodeTarifFixe[] = ['A', 'B', 'C', 'D']
 
 /** Vrai si le texte est un code de tarif (A, B, C, D, ASTREINTE). */
 export function estCodeTarif(code: string): code is CodeTarif {
-  return CODES_TARIF.includes(code)
+  return (CODES_TARIF as readonly string[]).includes(code)
 }
 
 /** Vrai si le texte est un code de tarif de nature à taux fixe (A, B, C, D). */
 export function estCodeTarifFixe(code: string): code is CodeTarifFixe {
-  return CODES_TARIF_FIXE.includes(code)
+  return (CODES_TARIF_FIXE as readonly string[]).includes(code)
 }
 
 /**

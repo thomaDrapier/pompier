@@ -1,21 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cles } from '@/data/cles'
 import {
+  changerActifCaserne,
   changerActifGrade,
   changerActifNature,
   corrigerCoefficient,
   corrigerTarifBase,
+  creerCaserne,
   creerCoefficient,
   creerGrade,
   creerNature,
   creerTarifBase,
+  lireCasernes,
   lireCoefficients,
   lireGrades,
   lireNatures,
   lireTarifsBase,
+  modifierCaserne,
   modifierGrade,
   modifierNature,
   natureUtilisee,
+  supprimerCaserne,
   supprimerCoefficient,
   supprimerGrade,
   supprimerNature,
@@ -24,6 +29,7 @@ import {
 import type {
   CorrectionCoefficient,
   CorrectionTarifBase,
+  SaisieCaserne,
   SaisieCoefficient,
   SaisieGrade,
   SaisieNature,
@@ -31,18 +37,20 @@ import type {
 } from '@/data/requetes-referentiel'
 import { invaliderReferentielEtCalculs } from '@/hooks/invalidation'
 
-// Lectures et écritures de l'administration du référentiel : grades, natures
-// (spécifications des écrans v1.2, section 6), tarifs de base et coefficients
-// (D-041 ; écrans à spécifier en v1.4).
+// Lectures et écritures de l'administration du référentiel : grades, natures,
+// casernes, tarifs de base et coefficients (spécifications des écrans v1.4,
+// section 6).
 //
 // Les écritures sont réservées à l'administrateur (RLS). En cas de refus par
 // la base, `error` est une erreur typée de src/data/erreurs.ts :
-// ErreurDoublon, ErreurDejaServi, ErreurAstreinteVerrouillee ou
-// ErreurValeurNegative, ErreurCodeTarifInvalide ou ErreurCodeTarifInterdit,
-// sinon ErreurDonnees.
+// ErreurDoublon, ErreurDejaServi, ErreurAstreinteVerrouillee,
+// ErreurModeCalculVerrouille, ErreurValeurNegative, ErreurCodeTarifInvalide
+// ou ErreurCodeTarifInterdit, sinon ErreurDonnees.
 //
 // Après chaque écriture réussie, les lectures du référentiel ET celles des
 // calculs de période sont invalidées : les montants affichés peuvent changer.
+// Exception : les casernes, sans effet sur les calculs, ne relisent que leur
+// liste.
 
 /** Fabrique une mutation qui invalide le référentiel et les calculs après succès. */
 function useEcritureReferentiel<TEntree, TSortie>(ecrire: (entree: TEntree) => Promise<TSortie>) {
@@ -167,4 +175,44 @@ export function useCorrigerCoefficient() {
 
 export function useSupprimerCoefficient() {
   return useEcritureReferentiel((id: string) => supprimerCoefficient(id))
+}
+
+// ---- Casernes (D-057) -----------------------------------------------------------
+
+/**
+ * Toutes les casernes, actives puis archivées, par ordre. Lues aussi par
+ * l'écran Profil (lecture permise à tout utilisateur connecté).
+ */
+export function useCasernes() {
+  return useQuery({ queryKey: cles.casernes, queryFn: lireCasernes })
+}
+
+/** Fabrique une mutation de caserne : seule la liste des casernes est relue. */
+function useEcritureCasernes<TEntree, TSortie>(ecrire: (entree: TEntree) => Promise<TSortie>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ecrire,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cles.casernes }),
+  })
+}
+
+export function useCreerCaserne() {
+  return useEcritureCasernes((saisie: SaisieCaserne) => creerCaserne(saisie))
+}
+
+export function useModifierCaserne() {
+  return useEcritureCasernes(({ id, saisie }: { id: string; saisie: SaisieCaserne }) =>
+    modifierCaserne(id, saisie),
+  )
+}
+
+/** Archiver (actif = false) ou réactiver (actif = true) une caserne. */
+export function useChangerActifCaserne() {
+  return useEcritureCasernes(({ id, actif }: { id: string; actif: boolean }) =>
+    changerActifCaserne(id, actif),
+  )
+}
+
+export function useSupprimerCaserne() {
+  return useEcritureCasernes((id: string) => supprimerCaserne(id))
 }

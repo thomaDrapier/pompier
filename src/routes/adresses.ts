@@ -11,21 +11,29 @@ export const ADRESSES = {
   activite: (id: string) => `/activites/${id}`,
   astreintes: '/astreintes',
   remuneration: '/remuneration',
+  /** Profil de l'utilisateur (spécifications 5, D-057). */
+  profil: '/profil',
+  /** Ancienne adresse de l'écran Paramètres : renvoie vers le profil. */
   parametres: '/parametres',
   // Administration (administrateur uniquement, spécifications 6.1).
   admin: '/admin',
   adminGrades: '/admin/grades',
   adminNatures: '/admin/natures',
+  adminCasernes: '/admin/casernes',
   adminTaux: '/admin/taux',
 } as const
 
+/** Onglet de la grille de taux (spécifications 6.4). */
+export type VueGrille = 'tarifs' | 'coefficients'
+
 /**
- * Adresse de la grille de taux pour un grade (?grade=<id>) et, au besoin,
- * l'historique d'un couple grade × nature (&nature=<id>).
+ * Adresse de la grille de taux : onglet (?vue=tarifs|coefficients) et, au
+ * besoin, l'historique d'un grade (&grade=<id>, onglet des tarifs de base) ou
+ * d'un code de tarif (&code=<code>, onglet des coefficients).
  */
-export function adresseTaux(gradeId: string, natureId?: string | null): string {
-  const parametres = new URLSearchParams({ grade: gradeId })
-  if (natureId) parametres.set('nature', natureId)
+export function adresseGrilleTaux(vue: VueGrille, selection?: string | null): string {
+  const parametres = new URLSearchParams({ vue })
+  if (selection) parametres.set(vue === 'tarifs' ? 'grade' : 'code', selection)
   return `${ADRESSES.adminTaux}?${parametres.toString()}`
 }
 

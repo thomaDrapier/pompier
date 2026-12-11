@@ -87,9 +87,9 @@ test('a) arrivée sur l’accueil ; racine et adresse inconnue y renvoient ; adr
 
   // Déconnecté, une adresse demandée reste prioritaire après la connexion.
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
-  await page.goto('/parametres')
+  await page.goto('/profil')
   await seConnecter(page, compte.email, compte.motDePasse)
-  await expect(page).toHaveURL(/\/parametres$/)
+  await expect(page).toHaveURL(/\/profil$/)
 
   // Le menu commence par « Accueil ».
   const menu = page.getByRole('navigation', { name: 'Menu principal' }).getByRole('link')
@@ -185,19 +185,19 @@ test('d) astreinte à cheval sur deux mois : part du mois seulement, mention aff
   await expect(synthese(page).getByRole('button', { name: /^Rémunération 0,00 €$/ })).toBeVisible()
 })
 
-test('e) compte sans grade : message et lien vers Paramètres', async ({ page }) => {
+test('e) compte sans grade : message et lien vers le profil', async ({ page }) => {
   const compte = await creerCompte('e2e-accueil-sans-grade')
   comptes.push(compte)
   await page.goto('/accueil')
   await seConnecter(page, compte.email, compte.motDePasse)
 
   await expect(
-    page.getByText('Renseignez votre grade dans Paramètres pour calculer vos montants.'),
+    page.getByText('Renseignez votre grade dans votre profil pour calculer vos montants.'),
   ).toBeVisible()
   // Mois vide : chiffres à zéro et message.
   await expect(page.getByText('Aucune activité ce mois-ci.')).toBeVisible()
-  await page.getByRole('main').getByRole('link', { name: 'Paramètres' }).click()
-  await expect(page).toHaveURL(/\/parametres$/)
+  await page.getByRole('main').getByRole('link', { name: 'votre profil' }).click()
+  await expect(page).toHaveURL(/\/profil$/)
 })
 
 test('f) liste : filtre « Interventions », étiquette, totaux identiques à l’accueil', async ({

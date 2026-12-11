@@ -1,17 +1,618 @@
-import { MESSAGES_COMMUNS } from '@/lib/messages'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  BoutonsFormulaire,
+  ChampTexte,
+  EtatLecture,
+  MessageErreur,
+  MessageReussite,
+  Section,
+} from '@/components/communs'
+import { ConfirmationRenforcee } from '@/components/ConfirmationRenforcee'
+import { CODES_TARIF } from '@/engine'
+import type { CodeTarif } from '@/engine'
+import { avecStatut, dateParis, enVigueurEtProchaine } from '@/data/affichage-referentiel'
+import type { StatutLigne } from '@/data/affichage-referentiel'
+import type { LigneCoefficient, LigneGrade, LigneTarifBase } from '@/data/conversions'
+import { MESSAGES, messageErreur } from '@/features/admin/messages'
+import {
+  DESCRIPTIONS_CODES,
+  formaterValeur,
+  lireCodeDemande,
+  lireSaisieLigne,
+  lireVue,
+  recapitulatif,
+  valeurVersChamp,
+} from '@/features/admin/regles-grille'
+import type {
+  ActionLigne,
+  ChampLigne,
+  ChampsLigne,
+  LigneValeur,
+  Recapitulatif,
+  SaisieLigne,
+  TypeSerie,
+} from '@/features/admin/regles-grille'
+import {
+  useCoefficients,
+  useCorrigerCoefficient,
+  useCorrigerTarifBase,
+  useCreerCoefficient,
+  useCreerTarifBase,
+  useGrades,
+  useSupprimerCoefficient,
+  useSupprimerTarifBase,
+  useTarifsBase,
+} from '@/hooks/useAdministrationReferentiel'
+import { useEnLigne } from '@/hooks/useEnLigne'
+import { formaterJour } from '@/lib/formats'
+import { cn } from '@/lib/utils'
+import { texteAPartirDu, texteDepuis } from '@/lib/textes'
+import { adresseGrilleTaux } from '@/routes/adresses'
+import type { VueGrille } from '@/routes/adresses'
 
-// Administration › Grille de taux — /admin/taux.
+const LIBELLES_STATUT: Record<StatutLigne, string> = {
+  a_venir: 'À venir',
+  en_vigueur: 'En vigueur',
+  passe: 'Passé',
+}
+
+/** Textes propres à chaque onglet. */
+const TEXTES_SERIE: Record<
+  TypeSerie,
+  { libelleValeur: string; ajoute: string; corrige: string; supprime: string; aucune: string }
+> = {
+  tarif: {
+    libelleValeur: 'Montant (€/h)',
+    ajoute: MESSAGES.tarifAjoute,
+    corrige: MESSAGES.tarifCorrige,
+    supprime: MESSAGES.tarifSupprime,
+    aucune: MESSAGES.aucunTarif,
+  },
+  coefficient: {
+    libelleValeur: 'Coefficient',
+    ajoute: MESSAGES.coefficientAjoute,
+    corrige: MESSAGES.coefficientCorrige,
+    supprime: MESSAGES.coefficientSupprime,
+    aucune: MESSAGES.aucunCoefficient,
+  },
+}
+
+// Administration › Grille de taux — /admin/taux (spécifications 6.4, D-041,
+// D-055).
 //
-// Provisoire (J3, étape 3.6) : la grille de taux par grade et par nature a
-// été remplacée dans la base par les tarifs de base par grade et les
-// coefficients par code de tarif (D-041). L'écran qui les gérera sera
-// spécifié dans les spécifications des écrans v1.4 ; en attendant, l'onglet
-// reste accessible et affiche un message. Les tarifs se lisent et s'écrivent
-// déjà par la couche de données (src/data/requetes-referentiel.ts).
+// Deux onglets dans l'adresse (?vue=tarifs par défaut, ?vue=coefficients ;
+// valeur inconnue ignorée) : tarifs de base par grade, coefficients par code
+// de tarif. Toucher une ligne ouvre son historique, lui aussi dans l'adresse
+// (&grade=<id> ou &code=<code>, un élément inconnu étant ignoré) : le bouton
+// « retour » ramène à la liste.
+//
+// Toute écriture (nouvelle ligne, correction, suppression) passe par la
+// validation renforcée : récapitulatif et saisie de « JE VALIDE » (D-055).
+// Valeurs en vigueur, prochaines valeurs et statuts viennent du moteur de
+// calcul (src/data/affichage-referentiel.ts) : aucune règle n'est réécrite ici.
 export function TauxScreen() {
+  const [parametres] = useSearchParams()
+  const vue = lireVue(parametres.get('vue'))
+  // Date du jour à Paris, lue une seule fois à l'ouverture de l'écran.
+  const [aujourdhui] = useState(() => dateParis(new Date()))
+
   return (
-    <section aria-label="Grille de taux" className="flex flex-col gap-2">
-      <p className="text-muted-foreground">{MESSAGES_COMMUNS.ecranEnRefonte}</p>
-    </section>
+    <Section titre="Grille de taux">
+      <nav aria-label="Onglets de la grille de taux" className="flex flex-wrap gap-1">
+        <OngletGrille vue="tarifs" actif={vue === 'tarifs'}>
+          Tarifs de base
+        </OngletGrille>
+        <OngletGrille vue="coefficients" actif={vue === 'coefficients'}>
+          Coefficients
+        </OngletGrille>
+      </nav>
+      {vue === 'tarifs' ? (
+        <OngletTarifs gradeDemande={parametres.get('grade')} aujourdhui={aujourdhui} />
+      ) : (
+        <OngletCoefficients
+          codeDemande={lireCodeDemande(parametres.get('code'))}
+          aujourdhui={aujourdhui}
+        />
+      )}
+    </Section>
+  )
+}
+
+function OngletGrille({
+  vue,
+  actif,
+  children,
+}: {
+  vue: VueGrille
+  actif: boolean
+  children: ReactNode
+}) {
+  return (
+    <Button asChild variant="outline" size="sm" className={cn(actif && 'bg-muted font-semibold')}>
+      <Link to={adresseGrilleTaux(vue)} aria-current={actif ? 'page' : undefined}>
+        {children}
+      </Link>
+    </Button>
+  )
+}
+
+function libelleGrade(grade: LigneGrade): string {
+  return grade.actif ? grade.libelle : `${grade.libelle} (Archivé)`
+}
+
+function versLigneTarif(ligne: LigneTarifBase): LigneValeur {
+  return { id: ligne.id, valeur: ligne.montant_horaire, date_effet: ligne.date_effet }
+}
+
+function versLigneCoefficient(ligne: LigneCoefficient): LigneValeur {
+  return { id: ligne.id, valeur: ligne.coefficient, date_effet: ligne.date_effet }
+}
+
+// ---- Onglet « Tarifs de base » ----------------------------------------------------
+
+/**
+ * Une ligne par grade (actifs par ordre hiérarchique, puis archivés,
+ * signalés), ou l'historique du grade demandé dans l'adresse.
+ */
+function OngletTarifs({
+  gradeDemande,
+  aujourdhui,
+}: {
+  gradeDemande: string | null
+  aujourdhui: string
+}) {
+  const grades = useGrades()
+  const tarifs = useTarifsBase()
+  const creer = useCreerTarifBase()
+  const corriger = useCorrigerTarifBase()
+  const supprimer = useSupprimerTarifBase()
+
+  if (!grades.data || !tarifs.data) {
+    return (
+      <EtatLecture
+        enChargement={grades.isPending || tarifs.isPending}
+        erreur={grades.isError || tarifs.isError}
+      />
+    )
+  }
+
+  const tarifsDuGrade = (gradeId: string) =>
+    tarifs.data.filter((ligne) => ligne.grade_id === gradeId).map(versLigneTarif)
+  const grade = grades.data.find((element) => element.id === gradeDemande) ?? null
+
+  if (grade) {
+    return (
+      <HistoriqueSerie
+        // Un historique neuf (messages compris) par grade.
+        key={grade.id}
+        type="tarif"
+        titre={libelleGrade(grade)}
+        element={grade.libelle}
+        lignes={tarifsDuGrade(grade.id)}
+        retour={adresseGrilleTaux('tarifs')}
+        aujourdhui={aujourdhui}
+        occupe={creer.isPending || corriger.isPending || supprimer.isPending}
+        ecritures={{
+          creer: (saisie) =>
+            creer.mutateAsync({
+              gradeId: grade.id,
+              montantHoraire: saisie.valeur,
+              dateEffet: saisie.dateEffet,
+            }),
+          corriger: (id, saisie) =>
+            corriger.mutateAsync({
+              id,
+              correction: { montantHoraire: saisie.valeur, dateEffet: saisie.dateEffet },
+            }),
+          supprimer: (id) => supprimer.mutateAsync(id),
+        }}
+      />
+    )
+  }
+
+  if (grades.data.length === 0) return <p className="text-muted-foreground">Aucun grade.</p>
+
+  return (
+    <ul aria-label="Tarifs de base par grade" className="flex flex-col gap-2">
+      {grades.data.map((element) => (
+        <LigneListe
+          key={element.id}
+          adresse={adresseGrilleTaux('tarifs', element.id)}
+          titre={element.libelle}
+          badge={element.actif ? null : 'Archivé'}
+          type="tarif"
+          lignes={tarifsDuGrade(element.id)}
+          aujourdhui={aujourdhui}
+        />
+      ))}
+    </ul>
+  )
+}
+
+// ---- Onglet « Coefficients » ------------------------------------------------------
+
+/** Une ligne par code (A, B, C, D, ASTREINTE), ou l'historique du code demandé. */
+function OngletCoefficients({
+  codeDemande,
+  aujourdhui,
+}: {
+  codeDemande: CodeTarif | null
+  aujourdhui: string
+}) {
+  const coefficients = useCoefficients()
+  const creer = useCreerCoefficient()
+  const corriger = useCorrigerCoefficient()
+  const supprimer = useSupprimerCoefficient()
+
+  if (!coefficients.data) {
+    return <EtatLecture enChargement={coefficients.isPending} erreur={coefficients.isError} />
+  }
+
+  const coefficientsDuCode = (code: CodeTarif) =>
+    coefficients.data.filter((ligne) => ligne.code === code).map(versLigneCoefficient)
+
+  if (codeDemande) {
+    return (
+      <HistoriqueSerie
+        key={codeDemande}
+        type="coefficient"
+        titre={`${codeDemande} — ${DESCRIPTIONS_CODES[codeDemande]}`}
+        element={codeDemande}
+        lignes={coefficientsDuCode(codeDemande)}
+        retour={adresseGrilleTaux('coefficients')}
+        aujourdhui={aujourdhui}
+        occupe={creer.isPending || corriger.isPending || supprimer.isPending}
+        ecritures={{
+          creer: (saisie) =>
+            creer.mutateAsync({
+              code: codeDemande,
+              coefficient: saisie.valeur,
+              dateEffet: saisie.dateEffet,
+            }),
+          corriger: (id, saisie) =>
+            corriger.mutateAsync({
+              id,
+              correction: { coefficient: saisie.valeur, dateEffet: saisie.dateEffet },
+            }),
+          supprimer: (id) => supprimer.mutateAsync(id),
+        }}
+      />
+    )
+  }
+
+  return (
+    <ul aria-label="Coefficients par code de tarif" className="flex flex-col gap-2">
+      {/* Ordre de la spécification 6.4 : A, B, C, D, ASTREINTE. */}
+      {CODES_TARIF.map((code) => (
+        <LigneListe
+          key={code}
+          adresse={adresseGrilleTaux('coefficients', code)}
+          titre={code}
+          description={DESCRIPTIONS_CODES[code]}
+          badge={null}
+          type="coefficient"
+          lignes={coefficientsDuCode(code)}
+          aujourdhui={aujourdhui}
+        />
+      ))}
+    </ul>
+  )
+}
+
+// ---- Éléments communs aux deux onglets ----------------------------------------------
+
+/**
+ * Une ligne de la liste (un grade, un code) : valeur en vigueur et sa date
+ * d'effet, prochaine valeur s'il en existe une, ou « Aucun tarif » / « Aucun
+ * coefficient ». Toucher la ligne ouvre l'historique.
+ */
+function LigneListe({
+  adresse,
+  titre,
+  description,
+  badge,
+  type,
+  lignes,
+  aujourdhui,
+}: {
+  adresse: string
+  titre: string
+  description?: string
+  badge: string | null
+  type: TypeSerie
+  lignes: readonly LigneValeur[]
+  aujourdhui: string
+}) {
+  const { enVigueur, prochaine } = enVigueurEtProchaine(lignes, aujourdhui)
+  return (
+    <li>
+      <Link
+        to={adresse}
+        className="flex flex-col gap-1 rounded-md border p-3 text-sm hover:bg-muted"
+      >
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="font-medium">{titre}</span>
+          {badge && <Badge variant="secondary">{badge}</Badge>}
+        </span>
+        {description && <span className="text-muted-foreground">{description}</span>}
+        <span>
+          {enVigueur
+            ? texteDepuis(formaterValeur(type, enVigueur.valeur), enVigueur.date_effet)
+            : TEXTES_SERIE[type].aucune}
+        </span>
+        {prochaine && (
+          <span className="text-muted-foreground">
+            {texteAPartirDu(formaterValeur(type, prochaine.valeur), prochaine.date_effet)}
+          </span>
+        )}
+      </Link>
+    </li>
+  )
+}
+
+/** Écritures d'une série, fournies par l'onglet (tarifs de base ou coefficients). */
+interface EcrituresSerie {
+  creer: (saisie: SaisieLigne) => Promise<unknown>
+  corriger: (id: string, saisie: SaisieLigne) => Promise<unknown>
+  supprimer: (id: string) => Promise<unknown>
+}
+
+/**
+ * Historique d'un grade ou d'un code : lignes de la plus récente à la plus
+ * ancienne, marquées « À venir », « En vigueur » ou « Passé » ; « Nouvelle
+ * ligne » (action principale, D-019), « Corriger » et « Supprimer ». Chaque
+ * écriture passe par la validation renforcée (D-055).
+ */
+function HistoriqueSerie({
+  type,
+  titre,
+  element,
+  lignes,
+  retour,
+  aujourdhui,
+  occupe,
+  ecritures,
+}: {
+  type: TypeSerie
+  titre: string
+  element: string
+  lignes: readonly LigneValeur[]
+  retour: string
+  aujourdhui: string
+  occupe: boolean
+  ecritures: EcrituresSerie
+}) {
+  const enLigne = useEnLigne()
+  const textes = TEXTES_SERIE[type]
+
+  const [ajout, setAjout] = useState(false)
+  const [enCorrection, setEnCorrection] = useState<string | null>(null)
+  const [reussite, setReussite] = useState<string | null>(null)
+  const [erreur, setErreur] = useState<string | null>(null)
+  // Erreur d'un enregistrement validé, renvoyée au formulaire resté ouvert.
+  const [erreurFormulaire, setErreurFormulaire] = useState<string | null>(null)
+  const [aValider, setAValider] = useState<{
+    action: ActionLigne
+    recapitulatif: Recapitulatif
+  } | null>(null)
+
+  function effacerMessages() {
+    setReussite(null)
+    setErreur(null)
+    setErreurFormulaire(null)
+  }
+
+  /** Toute écriture passe par la validation renforcée. Lit l'horloge au moment de l'action. */
+  function demander(action: ActionLigne) {
+    setAValider({
+      action,
+      recapitulatif: recapitulatif(action, { type, element, lignes, maintenant: new Date() }),
+    })
+  }
+
+  async function executer(action: ActionLigne) {
+    setAValider(null)
+    setErreur(null)
+    setErreurFormulaire(null)
+    if (!enLigne) {
+      if (action.type === 'suppression') setErreur(MESSAGES.horsLigne)
+      else setErreurFormulaire(MESSAGES.horsLigne)
+      return
+    }
+    try {
+      if (action.type === 'nouvelle') {
+        await ecritures.creer(action.saisie)
+        setAjout(false)
+        setReussite(textes.ajoute)
+      } else if (action.type === 'correction') {
+        await ecritures.corriger(action.ligne.id, action.saisie)
+        setEnCorrection(null)
+        setReussite(textes.corrige)
+      } else {
+        await ecritures.supprimer(action.ligne.id)
+        setReussite(textes.supprime)
+      }
+    } catch (e) {
+      // Doublon, valeur refusée, réseau… : le formulaire reste ouvert avec sa saisie.
+      if (action.type === 'suppression') setErreur(messageErreur(e))
+      else setErreurFormulaire(messageErreur(e))
+    }
+  }
+
+  const lignesAvecStatut = avecStatut(lignes, aujourdhui)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h3 className="font-medium">{titre}</h3>
+        <Link to={retour} className="self-start text-sm underline">
+          Retour à la liste
+        </Link>
+      </div>
+
+      <MessageReussite message={reussite} />
+      <MessageErreur message={erreur} />
+
+      {ajout ? (
+        <FormulaireLigne
+          titre="Nouvelle ligne"
+          type={type}
+          element={element}
+          initial={{ valeur: '', dateEffet: '' }}
+          occupe={occupe}
+          erreurExterne={erreurFormulaire}
+          onValider={(saisie) => demander({ type: 'nouvelle', saisie })}
+          onAnnuler={() => {
+            setAjout(false)
+            setErreurFormulaire(null)
+          }}
+        />
+      ) : (
+        <Button
+          className="self-start"
+          onClick={() => {
+            effacerMessages()
+            setEnCorrection(null)
+            setAjout(true)
+          }}
+        >
+          Nouvelle ligne
+        </Button>
+      )}
+
+      {lignesAvecStatut.length === 0 && <p className="text-muted-foreground">{textes.aucune}</p>}
+
+      {lignesAvecStatut.length > 0 && (
+        <ul aria-label="Historique" className="flex flex-col gap-2">
+          {lignesAvecStatut.map(({ ligne, statut }) => (
+            <li key={ligne.id} className="rounded-md border p-3 text-sm">
+              {enCorrection === ligne.id ? (
+                <FormulaireLigne
+                  titre="Corriger la ligne"
+                  type={type}
+                  element={element}
+                  initial={{ valeur: valeurVersChamp(type, ligne.valeur), dateEffet: ligne.date_effet }}
+                  occupe={occupe}
+                  erreurExterne={erreurFormulaire}
+                  onValider={(saisie) => demander({ type: 'correction', ligne, saisie })}
+                  onAnnuler={() => {
+                    setEnCorrection(null)
+                    setErreurFormulaire(null)
+                  }}
+                />
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{formaterValeur(type, ligne.valeur)}</span>
+                    <Badge variant={statut === 'en_vigueur' ? 'default' : 'secondary'}>
+                      {LIBELLES_STATUT[statut]}
+                    </Badge>
+                  </div>
+                  <span className="text-muted-foreground">
+                    Date d’effet : {formaterJour(ligne.date_effet)}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        effacerMessages()
+                        setAjout(false)
+                        setEnCorrection(ligne.id)
+                      }}
+                    >
+                      Corriger
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        effacerMessages()
+                        demander({ type: 'suppression', ligne })
+                      }}
+                    >
+                      Supprimer
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmationRenforcee
+        contenu={aValider?.recapitulatif ?? null}
+        onValider={() => {
+          if (aValider) void executer(aValider.action)
+        }}
+        onAnnuler={() => setAValider(null)}
+      />
+    </div>
+  )
+}
+
+/**
+ * Formulaire d'une ligne (nouvelle ligne ou correction) : valeur et date
+ * d'effet, obligatoires ; le grade ou le code est fixé par l'historique
+ * ouvert. La validation renforcée et l'enregistrement sont faits par
+ * l'historique ; la saisie reste affichée tant que l'enregistrement n'a pas
+ * réussi.
+ */
+function FormulaireLigne({
+  titre,
+  type,
+  element,
+  initial,
+  occupe,
+  erreurExterne,
+  onValider,
+  onAnnuler,
+}: {
+  titre: string
+  type: TypeSerie
+  element: string
+  initial: ChampsLigne
+  occupe: boolean
+  erreurExterne: string | null
+  onValider: (saisie: SaisieLigne) => void
+  onAnnuler: () => void
+}) {
+  const [champs, setChamps] = useState(initial)
+  const [erreurs, setErreurs] = useState<Partial<Record<ChampLigne, string>>>({})
+
+  function soumettre(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const lecture = lireSaisieLigne(champs, type)
+    setErreurs(lecture.erreurs)
+    if (lecture.saisie !== null) onValider(lecture.saisie)
+  }
+
+  return (
+    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-3" noValidate>
+      <h4 className="font-medium">{titre}</h4>
+      <p className="text-sm">
+        {type === 'tarif' ? 'Grade' : 'Code'} : <span className="font-medium">{element}</span>
+      </p>
+      <ChampTexte
+        libelle={TEXTES_SERIE[type].libelleValeur}
+        inputMode="decimal"
+        valeur={champs.valeur}
+        onChange={(valeur) => setChamps((c) => ({ ...c, valeur }))}
+        erreur={erreurs.valeur}
+      />
+      <ChampTexte
+        libelle="Date d’effet"
+        type="date"
+        valeur={champs.dateEffet}
+        onChange={(dateEffet) => setChamps((c) => ({ ...c, dateEffet }))}
+        erreur={erreurs.dateEffet}
+      />
+      <MessageErreur message={erreurExterne} />
+      <BoutonsFormulaire occupe={occupe} onAnnuler={onAnnuler} />
+    </form>
   )
 }

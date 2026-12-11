@@ -48,8 +48,8 @@ export function AccueilScreen() {
       {sansGrade && (
         <p className="rounded-md border border-destructive px-3 py-2 text-sm text-destructive">
           Renseignez votre grade dans{' '}
-          <Link to={ADRESSES.parametres} className="underline">
-            Paramètres
+          <Link to={ADRESSES.profil} className="underline">
+            votre profil
           </Link>{' '}
           pour calculer vos montants.
         </p>

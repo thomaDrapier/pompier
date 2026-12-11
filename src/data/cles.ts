@@ -21,11 +21,13 @@ export const cles = {
   tarifsBase: ['referentiel', 'tarifs-base'] as const,
   /** Coefficients de tous les codes de tarif (D-041). */
   coefficients: ['referentiel', 'coefficients'] as const,
+  /** Toutes les casernes, actives puis archivées (administration et profil, D-057). */
+  casernes: ['referentiel', 'casernes'] as const,
 
   /** Préfixe commun aux historiques de grades (pour les invalider d'un coup). */
   historiquesGrades: ['historique-grades'] as const,
   historiqueGrades: (userId: string | undefined) => ['historique-grades', userId] as const,
-  /** Profil de l'utilisateur connecté (rôle et statut actif). */
+  /** Profil de l'utilisateur connecté (rôle, statut actif, identité et caserne). */
   profil: (userId: string | undefined) => ['profil', userId] as const,
 
   /** Préfixe commun à toutes les lectures d'activités (pour les invalider d'un coup). */

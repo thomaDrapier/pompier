@@ -6,6 +6,8 @@ import {
   texteAstreintesAChevalMontant,
   texteDontAnomalies,
   texteDureesAstreinte,
+  texteAPartirDu,
+  texteDepuis,
   texteEcart,
   texteEcartCourt,
 } from './textes'
@@ -83,6 +85,13 @@ describe('texteEcart et texteEcartCourt (spécifications 9.2)', () => {
     expect(texteEcart({ centimes: 1600, pourcentage: null }, '2026-09')).toBe(
       '+16,00 € (—) par rapport à septembre',
     )
+  })
+})
+
+describe('texteDepuis et texteAPartirDu (profil et grille de taux)', () => {
+  it('valeur suivie de sa date d’effet au format JJ/MM/AAAA', () => {
+    expect(texteDepuis('Caporal', '2025-03-01')).toBe('Caporal depuis le 01/03/2025')
+    expect(texteAPartirDu('Sergent', '2027-01-01')).toBe('Sergent à partir du 01/01/2027')
   })
 })
 
