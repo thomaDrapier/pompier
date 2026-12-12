@@ -42,7 +42,7 @@ test('a) exemple de référence : astreinte nette de 3 h 00 et montants du seed'
   await saisirActivite(page, astreinteMatin)
   await expect(page.getByText('Activité enregistrée')).toBeVisible()
   await saisirActivite(page, {
-    nature: 'Intervention VSAV',
+    nature: 'Intervention',
     dateDebut: '2026-06-26',
     heureDebut: '08:00',
     heureFin: '08:45',
@@ -58,7 +58,7 @@ test('a) exemple de référence : astreinte nette de 3 h 00 et montants du seed'
   // 3,00 h × 10,00 € × 0,09 = 2,70 € (D-046).
   await expect(astreinte).toContainText('2,70 €')
 
-  const intervention = lignesActivites(page).filter({ hasText: 'Intervention VSAV' })
+  const intervention = lignesActivites(page).filter({ hasText: 'Intervention' })
   // Durée réelle affichée ; la première heure est due : 1 h au tarif A.
   await expect(intervention).toContainText('0 h 45')
   await expect(intervention).toContainText('10,00 €')
@@ -130,7 +130,7 @@ test('d) modification puis suppression d’une activité', async ({ page }) => {
 test('e) navigation entre mois et filtre par nature', async ({ page }) => {
   await saisirActivite(page, astreinteMatin)
   await saisirActivite(page, {
-    nature: 'Intervention VSAV',
+    nature: 'Intervention',
     dateDebut: '2026-06-27',
     heureDebut: '14:00',
     heureFin: '15:00',
@@ -149,9 +149,9 @@ test('e) navigation entre mois et filtre par nature', async ({ page }) => {
   // Astreinte 4 h × 0,90 € + intervention du samedi 1 h au tarif A = 13,60 €.
   const totaux = page.getByRole('region', { name: 'Totaux du mois' })
   await expect(totaux).toContainText('13,60 €')
-  await page.getByLabel('Nature').selectOption({ label: 'Intervention VSAV' })
+  await page.getByLabel('Nature').selectOption({ label: 'Intervention' })
   await expect(lignesActivites(page)).toHaveCount(1)
-  await expect(lignesActivites(page).first()).toContainText('Intervention VSAV')
+  await expect(lignesActivites(page).first()).toContainText('Intervention')
   await expect(totaux).toContainText('13,60 €')
 
   // Le mois et le filtre sont conservés au retour d'un autre écran.
@@ -177,7 +177,7 @@ test('paramètres d’adresse invalides : mois en cours et filtre « Toutes »',
 
 test('doublon exact : avertissement, puis « Enregistrer quand même »', async ({ page }) => {
   const intervention = {
-    nature: 'Intervention VSAV',
+    nature: 'Intervention',
     dateDebut: '2026-06-26',
     heureDebut: '08:00',
     heureFin: '08:45',

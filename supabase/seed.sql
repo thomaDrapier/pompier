@@ -13,22 +13,20 @@
 
 -- -----------------------------------------------------------------------------
 -- 1. Natures d'activité (liste initiale proposée, cahier des charges 3.3)
---    Seule « astreinte » déclenche la règle de déduction. Une nature par type
---    d'intervention (D-032), cochée « est une intervention ». Les autres
+--    Seule « astreinte » déclenche la règle de déduction. Une seule nature
+--    d'intervention (D-060), cochée « est une intervention ». Les autres
 --    natures sont à taux fixe, avec le code de tarif D (règlement p. 41 et 42,
 --    D-041). Aucune garde (D-042). La dernière nature n'a volontairement
 --    AUCUN code de tarif : ses activités sont en « taux manquant » (jeu de
 --    démonstration, D-040).
 -- -----------------------------------------------------------------------------
 insert into public.activity_types (code, libelle, est_astreinte, est_intervention, code_tarif, ordre) values
-  ('AST',  'Astreinte',                 true,  false, null, 1),
-  ('VSAV', 'Intervention VSAV',         false, true,  null, 2),
-  ('FPT',  'Intervention FPT',          false, true,  null, 3),
-  ('VRID', 'Intervention VRID',         false, true,  null, 4),
-  ('MAN',  'Manœuvre',                  false, false, 'D',  5),
-  ('FOR',  'Formation',                 false, false, 'D',  6),
-  ('ADM',  'Administratif',             false, false, 'D',  7),
-  ('DEMO', 'Réunion (démo, sans taux)', false, false, null, 8);
+  ('AST',   'Astreinte',                 true,  false, null, 1),
+  ('INTER', 'Intervention',              false, true,  null, 2),
+  ('MAN',   'Manœuvre',                  false, false, 'D',  3),
+  ('FOR',   'Formation',                 false, false, 'D',  4),
+  ('ADM',   'Administratif',             false, false, 'D',  5),
+  ('DEMO',  'Réunion (démo, sans taux)', false, false, null, 6);
 
 
 -- -----------------------------------------------------------------------------
@@ -178,8 +176,8 @@ where id = '22222222-2222-4222-8222-222222222222';
 --    - Chaque semaine : astreintes de nuit (mardi, jeudi 18 h → 8 h), de
 --      week-end (samedi 8 h → dimanche 8 h, donc la nuit d'un changement
 --      d'heure s'il y en a un dans la période) et du dimanche 18 h au lundi
---      8 h (à cheval sur deux semaines) ; interventions VSAV (les plus
---      nombreuses), FPT et VRID, pendant et hors astreinte, de jour, de nuit
+--      8 h (à cheval sur deux semaines) ; interventions (une seule nature,
+--      D-060), pendant et hors astreinte, de jour, de nuit
 --      (tarif B) et le dimanche (tarif C), dont plusieurs de moins d'une
 --      heure (première heure due, D-040) ; formation, manœuvre,
 --      administratif ; une réunion sans code de tarif toutes les trois
@@ -214,7 +212,7 @@ begin
   ) as v (grade, date_effet)
   join public.grades g on g.libelle = v.grade;
 
-  -- Astreinte à cheval sur deux mois, avec une intervention VSAV pendant.
+  -- Astreinte à cheval sur deux mois, avec une intervention pendant.
   insert into public.activities (user_id, activity_type_id, debut, fin, note)
   select demo, t.id,
          (v.jour + v.debut) at time zone 'Europe/Paris',
@@ -222,7 +220,7 @@ begin
          'Démo : à cheval sur deux mois'
   from (values
     ('AST',  veille_m1, time '18:00', 1, time '08:00'),
-    ('VSAV', veille_m1, time '22:00', 0, time '23:30')
+    ('INTER', veille_m1, time '22:00', 0, time '23:30')
   ) as v (code, jour, debut, fin_jour, fin)
   join public.activity_types t on t.code = v.code;
 
@@ -240,17 +238,16 @@ begin
       from (values
         -- code, jour et heure de début, jour et heure de fin (0 = lundi)
         ('AST',  1, time '18:00', 2, time '08:00'),  -- mardi soir → mercredi matin
-        ('VSAV', 1, time '23:00', 2, time '00:30'),  -- pendant l'astreinte
-        ('VSAV', 2, time '12:00', 2, time '13:00'),  -- hors astreinte
-        ('VSAV', 3, time '14:00', 3, time '14:35'),  -- moins d'une heure : 1 h payée
+        ('INTER', 1, time '23:00', 2, time '00:30'),  -- pendant l'astreinte
+        ('INTER', 2, time '12:00', 2, time '13:00'),  -- hors astreinte
+        ('INTER', 3, time '14:00', 3, time '14:35'),  -- moins d'une heure : 1 h payée
         ('AST',  3, time '18:00', 4, time '08:00'),  -- jeudi soir → vendredi matin
-        (case n % 4 when 1 then 'FPT' when 3 then 'VRID' else 'VSAV' end,
-                 4, time '02:00', 4, time '03:15'),  -- pendant l'astreinte
+        ('INTER', 4, time '02:00', 4, time '03:15'),  -- pendant l'astreinte
         ('AST',  5, time '08:00', 6, time '08:00'),  -- week-end
-        ('VSAV', 5, time '14:00', 5, time '15:30'),  -- pendant l'astreinte
+        ('INTER', 5, time '14:00', 5, time '15:30'),  -- pendant l'astreinte
         ('AST',  6, time '18:00', 7, time '08:00'),  -- dimanche soir → lundi : à cheval sur deux semaines
-        ('VSAV', 6, time '10:00', 6, time '10:40'),  -- dimanche de jour : tarif C, moins d'une heure
-        ('FPT',  6, time '21:30', 6, time '22:30'),  -- dimanche 21 h 30 → 22 h 30 : C puis B
+        ('INTER', 6, time '10:00', 6, time '10:40'),  -- dimanche de jour : tarif C, moins d'une heure
+        ('INTER', 6, time '21:30', 6, time '22:30'),  -- dimanche 21 h 30 → 22 h 30 : C puis B
         ('FOR',  0, time '09:00', 0, time '17:00'),
         ('MAN',  3, time '19:00', 3, time '21:00'),  -- pendant l'astreinte du jeudi
         ('ADM',  4, time '10:00', 4, time '12:00'),
@@ -285,7 +282,7 @@ begin
          'Démo : jour férié'
   from generate_series(debut_periode, aujourdhui, interval '1 day') as g (jour_ts)
   cross join lateral (select g.jour_ts::date as jour) as j
-  join public.activity_types t on t.code = 'VSAV'
+  join public.activity_types t on t.code = 'INTER'
   where to_char(j.jour, 'MM-DD') in ('01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25')
     and (j.jour + time '10:45') at time zone 'Europe/Paris' <= now();
 end;

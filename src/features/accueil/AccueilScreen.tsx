@@ -5,8 +5,7 @@ import { EtatLecture } from '@/components/communs'
 import {
   BandeauAnomalies,
   DetailRemuneration,
-  Depliable,
-  NombreAvecAnomalies,
+  NombreEtDureeInterventions,
 } from '@/components/restitutions'
 import { dateParis, gradeALaDate } from '@/data/affichage-referentiel'
 import type { LigneNature } from '@/data/conversions'
@@ -20,13 +19,14 @@ import { texteAstreintesAChevalMois } from '@/lib/textes'
 import { ADRESSES, adresseAstreintes } from '@/routes/adresses'
 import type { EtatNavigation } from '@/routes/adresses'
 
-// Accueil — /accueil (spécifications des écrans v1.3, section 7) : l'essentiel
+// Accueil — /accueil (spécifications des écrans v1.5, section 7) : l'essentiel
 // du mois en cours (heure de Paris), sans navigation entre les mois.
 //
 // Tous les chiffres viennent du module de regroupement (useRestitutionMois) :
 // aucun calcul dans l'écran. Astreinte nette : part des heures du mois
 // (D-033), astreintes « ok » et « taux manquant » (D-035). Interventions :
-// toutes, anomalies signalées (D-034). Rémunération : activités « ok » (D-011).
+// toutes, anomalies signalées (D-034), avec leur durée réelle totale (D-059),
+// sur une seule ligne (D-060). Rémunération : activités « ok » (D-011).
 export function AccueilScreen() {
   // Mois et jour en cours à Paris, lus une seule fois à l'ouverture.
   const [maintenant] = useState(() => new Date())
@@ -78,10 +78,6 @@ export function AccueilScreen() {
   )
 }
 
-function libelleNature(natures: readonly LigneNature[], natureId: string): string {
-  return natures.find((nature) => nature.id === natureId)?.libelle ?? 'Nature inconnue'
-}
-
 function SyntheseMois({
   totaux,
   natures,
@@ -106,25 +102,15 @@ function SyntheseMois({
           <span className="font-semibold">{formaterDuree(totaux.astreintes.dureeNetteMin)}</span>
         </Link>
 
-        <Depliable
-          libelle="Interventions"
-          valeur={
-            <NombreAvecAnomalies
-              nombre={totaux.interventions.nombre}
-              enAnomalie={totaux.interventions.enAnomalie}
-            />
-          }
+        {/* Nombre et durée réelle sur une ligne, sans détail (D-059, D-060). */}
+        <div
+          role="group"
+          aria-label="Interventions du mois"
+          className="flex items-baseline justify-between gap-2 py-1"
         >
-          {totaux.interventions.parNature.length === 0 && (
-            <p className="text-sm text-muted-foreground">Aucune intervention.</p>
-          )}
-          {totaux.interventions.parNature.map((detail) => (
-            <div key={detail.natureId} className="flex justify-between gap-2 text-sm">
-              <span>{libelleNature(natures, detail.natureId)}</span>
-              <NombreAvecAnomalies nombre={detail.nombre} enAnomalie={detail.enAnomalie} />
-            </div>
-          ))}
-        </Depliable>
+          <span>Interventions</span>
+          <NombreEtDureeInterventions interventions={totaux.interventions} />
+        </div>
 
         <DetailRemuneration totaux={totaux} natures={natures} />
       </section>

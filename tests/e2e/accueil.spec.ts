@@ -52,18 +52,19 @@ function joursOrdinaires(): [string, string] {
 }
 
 /**
- * Mois de référence : astreinte du 10 au 11 (14 h) avec une intervention VSAV
- * de nuit de 1 h 30 pendant (tarif B), une VSAV de 1 h et une FPT de 2 h de
- * jour (tarif A), une manœuvre de 2 h (code D).
+ * Mois de référence : astreinte du 10 au 11 (14 h) avec une intervention de
+ * nuit de 1 h 30 pendant (tarif B), deux interventions de jour de 1 h et 2 h
+ * (tarif A), une manœuvre de 2 h (code D). Une seule nature d'intervention
+ * (D-060, code INTER du seed).
  * Astreinte nette 12 h 30 → 13,50 € ; interventions 36,00 + 12,00 + 24,00 =
- * 72,00 € ; manœuvre 18,00 € ; total 103,50 €.
+ * 72,00 €, durée réelle 4 h 30 (D-059) ; manœuvre 18,00 € ; total 103,50 €.
  */
 async function moisDeReference(compte: CompteTest): Promise<void> {
   const [jour1, jour2] = joursOrdinaires()
   await activite(compte, 'AST', jourDuMois(10), '18:00', jourDuMois(11), '08:00')
-  await activite(compte, 'VSAV', jourDuMois(10), '23:00', jourDuMois(11), '00:30')
-  await activite(compte, 'VSAV', jour1, '10:00', jour1, '11:00')
-  await activite(compte, 'FPT', jour2, '10:00', jour2, '12:00')
+  await activite(compte, 'INTER', jourDuMois(10), '23:00', jourDuMois(11), '00:30')
+  await activite(compte, 'INTER', jour1, '10:00', jour1, '11:00')
+  await activite(compte, 'INTER', jour2, '10:00', jour2, '12:00')
   await activite(compte, 'MAN', jourDuMois(14), '08:00', jourDuMois(14), '10:00')
 }
 
@@ -108,13 +109,10 @@ test('b) accueil : astreinte nette, interventions et rémunération, détails d�
   const bloc = synthese(page)
   await expect(bloc).toContainText('Astreinte nette12 h 30')
 
-  // Interventions : 3, dépliable par nature.
-  const interventions = bloc.getByRole('button', { name: /^Interventions 3$/ })
-  await expect(interventions).toHaveAttribute('aria-expanded', 'false')
-  await interventions.click()
-  await expect(interventions).toHaveAttribute('aria-expanded', 'true')
-  await expect(bloc).toContainText('Intervention VSAV2')
-  await expect(bloc).toContainText('Intervention FPT1')
+  // Interventions : nombre et durée réelle sur une ligne, sans détail
+  // dépliable (D-059, D-060).
+  await expect(bloc).toContainText('Interventions3 · 4 h 30')
+  await expect(bloc.getByRole('button', { name: /^Interventions 3/ })).toHaveCount(0)
 
   // Rémunération : 103,50 €, dépliable par catégorie puis par nature.
   const remuneration = bloc.getByRole('button', { name: /^Rémunération 103,50 €$/ })
@@ -123,12 +121,11 @@ test('b) accueil : astreinte nette, interventions et rémunération, détails d�
   await expect(bloc.getByRole('button', { name: /^Autres activités 18,00 €$/ })).toBeVisible()
   const categorieInterventions = bloc.getByRole('button', { name: /^Interventions 72,00 €$/ })
   await categorieInterventions.click()
-  await expect(bloc).toContainText('Intervention VSAV · 2 activités48,00 €')
-  await expect(bloc).toContainText('Intervention FPT · 1 activité24,00 €')
+  await expect(bloc).toContainText('Intervention · 3 activités72,00 €')
 
   // Un second toucher replie le détail.
   await categorieInterventions.click()
-  await expect(bloc).not.toContainText('Intervention FPT · 1 activité')
+  await expect(bloc).not.toContainText('Intervention · 3 activités')
 
   await expect(page.getByText('Aucune activité ce mois-ci.')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Nouvelle activité' })).toBeVisible()
@@ -148,16 +145,18 @@ test('c) une intervention en « taux manquant » est comptée et signalée, son 
      select $1, g.id, $3::date from g`,
     [compte.id, `E2E Sans tarif ${suffixe}`, jour2],
   )
-  await activite(compte, 'VSAV', jour1, '10:00', jour1, '11:00')
-  await activite(compte, 'VSAV', jour2, '10:00', jour2, '11:00')
+  await activite(compte, 'INTER', jour1, '10:00', jour1, '10:45')
+  await activite(compte, 'INTER', jour2, '10:00', jour2, '11:05')
 
   await page.goto('/accueil')
   await seConnecter(page, compte.email, compte.motDePasse)
 
   const bloc = synthese(page)
-  const interventions = bloc.getByRole('button', { name: /^Interventions 2 \(dont 1 en anomalie\)$/ })
-  await expect(interventions).toBeVisible()
-  // Le chiffre est mis en évidence comme une anomalie.
+  // L'intervention en « taux manquant » compte dans le nombre et dans la
+  // durée réelle : 0 h 45 + 1 h 05 = 1 h 50 (D-034, D-059).
+  const interventions = bloc.getByRole('group', { name: 'Interventions du mois' })
+  await expect(interventions).toHaveText('Interventions2 (dont 1 en anomalie) · 1 h 50')
+  // Les chiffres sont mis en évidence comme une anomalie.
   await expect(interventions.locator('.text-destructive').first()).toBeVisible()
   await expect(page.getByRole('alert')).toHaveText('1 activité non comptée : taux manquant (1)')
   // Seule la première intervention est rémunérée : 1 h au tarif A.
@@ -185,6 +184,24 @@ test('d) astreinte à cheval sur deux mois : part du mois seulement, mention aff
   await expect(synthese(page).getByRole('button', { name: /^Rémunération 0,00 €$/ })).toBeVisible()
 })
 
+test('c2) interventions de 0 h 45 et 1 h 05 : « 2 · 1 h 50 », durée réelle et non payée', async ({
+  page,
+}) => {
+  const compte = await compteSapeur()
+  const [jour1, jour2] = joursOrdinaires()
+  await activite(compte, 'INTER', jour1, '10:00', jour1, '10:45')
+  await activite(compte, 'INTER', jour2, '14:00', jour2, '15:05')
+
+  await page.goto('/accueil')
+  await seConnecter(page, compte.email, compte.motDePasse)
+
+  // Durée réelle (D-059) : 0 h 45 + 1 h 05, et non les 1 h 00 + 1 h 15 payées (D-040).
+  const interventions = synthese(page).getByRole('group', { name: 'Interventions du mois' })
+  await expect(interventions).toHaveText('Interventions2 · 1 h 50')
+  await expect(interventions.locator('.text-destructive')).toHaveCount(0)
+  await verifierSansDefilementHorizontal(page)
+})
+
 test('e) compte sans grade : message et lien vers le profil', async ({ page }) => {
   const compte = await creerCompte('e2e-accueil-sans-grade')
   comptes.push(compte)
@@ -196,11 +213,14 @@ test('e) compte sans grade : message et lien vers le profil', async ({ page }) =
   ).toBeVisible()
   // Mois vide : chiffres à zéro et message.
   await expect(page.getByText('Aucune activité ce mois-ci.')).toBeVisible()
+  await expect(synthese(page).getByRole('group', { name: 'Interventions du mois' })).toHaveText(
+    'Interventions0 · 0 h 00',
+  )
   await page.getByRole('main').getByRole('link', { name: 'votre profil' }).click()
   await expect(page).toHaveURL(/\/profil$/)
 })
 
-test('f) liste : filtre « Interventions », étiquette, totaux identiques à l’accueil', async ({
+test('f) liste : filtre par nature « Intervention », étiquette, totaux identiques à l’accueil', async ({
   page,
 }) => {
   const compte = await compteSapeur()
@@ -219,18 +239,41 @@ test('f) liste : filtre « Interventions », étiquette, totaux identiques à l�
 
   const lignes = page.getByRole('list', { name: 'Activités du mois' }).getByRole('link')
   await expect(lignes).toHaveCount(5)
-  await page.getByLabel('Nature').selectOption({ label: 'Interventions' })
-  await expect(page).toHaveURL(/nature=interventions/)
+  // Le filtre de regroupement « Interventions » n'existe plus (D-060) : on
+  // filtre sur la nature « Intervention ».
+  const filtre = page.getByLabel('Nature')
+  await expect(filtre.locator('option', { hasText: /^Interventions$/ })).toHaveCount(0)
+  await filtre.selectOption({ label: 'Intervention' })
+  await expect(page).toHaveURL(/nature=[0-9a-f-]{36}/)
   await expect(lignes).toHaveCount(3)
+  // Chaque ligne porte l'étiquette « Intervention ».
   for (const ligne of await lignes.all()) {
-    await expect(ligne.getByText('Intervention', { exact: true })).toBeVisible()
+    await expect(ligne.locator('[data-slot="badge"]', { hasText: /^Intervention$/ })).toBeVisible()
   }
   // Les totaux portent toujours sur le mois entier.
   await expect(totaux).toContainText('Montant total103,50 €')
 
   // Le filtre est conservé par le bouton retour.
+  const adresseFiltree = page.url()
   await lignes.first().click()
   await page.goBack()
-  await expect(page).toHaveURL(/nature=interventions/)
+  await expect(page).toHaveURL(adresseFiltree)
   await expect(lignes).toHaveCount(3)
+})
+
+test('f2) une ancienne adresse ?nature=interventions affiche le filtre « Toutes »', async ({
+  page,
+}) => {
+  const compte = await compteSapeur()
+  await moisDeReference(compte)
+  await page.goto('/accueil')
+  await seConnecter(page, compte.email, compte.motDePasse)
+  // Session ouverte avant de changer d'adresse.
+  await expect(synthese(page)).toContainText('Astreinte nette12 h 30')
+
+  await page.goto('/activites?nature=interventions')
+  const filtre = page.getByLabel('Nature')
+  await expect(filtre.locator('option:checked')).toHaveText('Toutes')
+  // Valeur inconnue : toutes les activités du mois sont listées (D-060).
+  await expect(page.getByRole('list', { name: 'Activités du mois' }).getByRole('link')).toHaveCount(5)
 })

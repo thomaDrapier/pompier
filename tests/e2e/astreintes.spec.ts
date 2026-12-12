@@ -48,7 +48,7 @@ test('a) semaine : astreinte du dimanche au lundi, ventil茅e par jour et 芦 脿 c
 }) => {
   const compte = await compteSapeur()
   const astreinte = await insererActivite(compte, 'AST', '2026-11-15', '18:00', '2026-11-16', '08:00')
-  await insererActivite(compte, 'VSAV', '2026-11-15', '23:00', '2026-11-16', '01:00')
+  await insererActivite(compte, 'INTER', '2026-11-15', '23:00', '2026-11-16', '01:00')
 
   await ouvrir(page, '/astreintes?vue=semaine&periode=2026-W46', compte)
   await expect(totaux(page)).toContainText('6 h 00 路 1 h 00 路 5 h 00')
@@ -81,7 +81,7 @@ test('b) mois : lignes par semaine ISO limit茅es au mois ; m锚mes totaux que l鈥
   const compte = await compteSapeur()
   // Mois en cours : 14 h d'astreinte dont 1 h 30 couverte par une intervention.
   await insererActivite(compte, 'AST', jourDuMois(10), '18:00', jourDuMois(11), '08:00')
-  await insererActivite(compte, 'VSAV', jourDuMois(10), '23:00', jourDuMois(11), '00:30')
+  await insererActivite(compte, 'INTER', jourDuMois(10), '23:00', jourDuMois(11), '00:30')
 
   await ouvrir(page, '/astreintes?vue=mois', compte)
   await expect(totaux(page)).toContainText('14 h 00 路 1 h 30 路 12 h 30')

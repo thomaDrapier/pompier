@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.4 |
+| **Version** | 1.5 |
 | **Date** | 11/12/2026 |
 | **Écrans spécifiés** | Liste des activités, Saisie / modification (J1) ; Profil, Administration › Grades, Natures, Grille de taux (J2) ; Accueil, Astreintes, Rémunération (J3) ; Administration › Casernes (v1.4) |
 
@@ -35,7 +35,7 @@
 
 **Contenu :**
 - **Période :** mois en cours par défaut ; boutons « mois précédent » et « mois suivant ». Une activité appartient au mois où elle commence (règle provisoire, D-015).
-- **Filtre par nature :** « Toutes » par défaut, puis « Interventions » (toutes les natures « est une intervention »), puis chaque nature.
+- **Filtre par nature :** « Toutes » par défaut, puis chaque nature (D-060). Une valeur inconnue dans l'adresse est ignorée.
 - Le mois et le filtre affichés sont conservés par le bouton retour et au retour d'un autre écran.
 - **Totaux du mois** (règles « Totaux » et « Ventilation » de la section 1) : montant total ; astreinte nette totale, qui compte les astreintes en « taux manquant » (D-035) ; nombre d'interventions (règle « Anomalies » de la section 1) ; nombre d'activités par nature.
 - **Bandeau d'anomalie**, s'il y en a au moins une : « N activité(s) non comptée(s) : taux manquant (x), chevauchement d'astreintes (y) ».
@@ -184,7 +184,7 @@ Deux onglets, conservés dans l'adresse (`?vue=tarifs` par défaut, `?vue=coeffi
 
 **Contenu** (mois en cours, heure de Paris, sans navigation entre les mois) :
 - **Astreinte nette du mois** (part des heures qui se déroule dans le mois, D-033). Toucher : ouvre l'écran Astreintes, vue Mois, sur le mois en cours.
-- **Interventions :** nombre total (règle « Anomalies »). Dépliable : une ligne par nature d'intervention avec son nombre, anomalies signalées.
+- **Interventions :** nombre total (règle « Anomalies ») et durée réelle totale, interventions en « taux manquant » comprises, rattachées au mois où elles commencent : « 5 · 4 h 30 » (D-059). Pas de détail dépliable (D-060). Mois sans intervention : « 0 · 0 h 00 ».
 - **Rémunération totale** (activités « ok »). Dépliable : trois lignes « Astreintes », « Interventions », « Autres activités », avec leur montant ; chacune dépliable par nature (montant et nombre d'activités).
 - Bandeau d'anomalie, s'il y en a : « N activité(s) non comptée(s) : taux manquant (x), chevauchement d'astreintes (y) ».
 - Si une astreinte du mois déborde sur un mois voisin : « N astreinte(s) à cheval sur deux mois : heures réparties, montant compté sur le mois de début. »
@@ -241,3 +241,4 @@ Deux onglets, conservés dans l'adresse (`?vue=tarifs` par défaut, `?vue=coeffi
 | 1.2 | 17/11/2026 | Écrans du J2 : menu de navigation et accès réservé, Paramètres, Administration (Grades, Natures, Grille de taux) ; natures archivées dans la saisie. Décisions D-017 à D-028. |
 | 1.3 | 17/11/2026 | Écrans du J3 : Accueil (écran d'arrivée), Astreintes, Rémunération (semaine, mois, historique 12 mois glissants et année civile) ; menu complété ; règles communes (détails dépliables, anomalies, périodes, ventilation, totaux, catégories) ; interventions dans la liste ; case « Est une intervention ». Décisions D-032 à D-035. |
 | 1.4 | 11/12/2026 | Paramètres devient Profil (`/profil`, ancienne adresse renvoyée) : identité et caserne, un seul grade visible (changer de grade, corriger), taux d'indemnisation, compte. Administration : Natures (mode de calcul, code de tarif obligatoire pour une nature à taux fixe, verrou commun), Grille de taux (tarifs de base et coefficients, validation renforcée « JE VALIDE »), nouvel onglet Casernes. Décisions D-050, D-054 à D-057. |
+| 1.5 | 11/12/2026 | Accueil : durée réelle des interventions, détail par nature d'intervention retiré ; liste des activités : filtre « Interventions » retiré. Décisions D-059 et D-060. |

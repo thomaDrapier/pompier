@@ -58,7 +58,7 @@ test('a) semaine : total, détail par catégorie et par nature, activités avec 
 }) => {
   const compte = await compteSapeur()
   await insererActivite(compte, 'AST', '2026-11-10', '18:00', '2026-11-11', '08:00')
-  await insererActivite(compte, 'VSAV', '2026-11-10', '23:00', '2026-11-11', '00:30')
+  await insererActivite(compte, 'INTER', '2026-11-10', '23:00', '2026-11-11', '00:30')
   await insererActivite(compte, 'MAN', '2026-11-12', '08:00', '2026-11-12', '10:00')
   await insererActivite(compte, 'DEMO', '2026-11-13', '10:00', '2026-11-13', '11:00')
 
@@ -72,7 +72,7 @@ test('a) semaine : total, détail par catégorie et par nature, activités avec 
   await expect(bloc.getByRole('button', { name: /^Astreintes 13,50 €$/ })).toBeVisible()
   await expect(bloc.getByRole('button', { name: /^Autres activités 18,00 €$/ })).toBeVisible()
   await bloc.getByRole('button', { name: /^Interventions 36,00 €$/ }).click()
-  await expect(bloc).toContainText('Intervention VSAV · 1 activité36,00 €')
+  await expect(bloc).toContainText('Intervention · 1 activité36,00 €')
   await expect(bloc).toContainText('Montants indicatifs, calculés à partir du référentiel.')
   await expect(page.getByRole('alert')).toHaveText('1 activité non comptée : taux manquant (1)')
 
@@ -158,7 +158,7 @@ test('e) le total du mois est égal à la rémunération totale de l’accueil',
   // Manœuvre 2 h à 9,00 € + intervention de jour 1 h au tarif A = 30,00 €.
   const jour = jourOrdinaireDuMois(15)
   await insererActivite(compte, 'MAN', jourDuMois(14), '08:00', jourDuMois(14), '10:00')
-  await insererActivite(compte, 'VSAV', jour, '10:00', jour, '11:00')
+  await insererActivite(compte, 'INTER', jour, '10:00', jour, '11:00')
 
   await page.goto('/accueil')
   await seConnecter(page, compte.email, compte.motDePasse)
@@ -236,7 +236,8 @@ test('f) administration : nature d’intervention, exclusion des deux cases, ind
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
   await page.goto('/accueil')
   await seConnecter(page, utilisateur.email, utilisateur.motDePasse)
+  // Nombre et durée réelle (D-059).
   await expect(
-    page.getByRole('region', { name: 'Synthèse du mois' }).getByRole('button', { name: /^Interventions 1$/ }),
-  ).toBeVisible()
+    page.getByRole('region', { name: 'Synthèse du mois' }).getByRole('group', { name: 'Interventions du mois' }),
+  ).toHaveText('Interventions1 · 1 h 00')
 })

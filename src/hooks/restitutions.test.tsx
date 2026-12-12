@@ -27,7 +27,7 @@ vi.mock('@/features/auth/useAuth', () => ({
 // Référentiel de test. Tous les tarifs sont fictifs (src/data/aides-test.ts).
 const referentiel: Referentiel = {
   natures: [
-    { id: 'vsav', code: 'VSAV', libelle: 'Intervention VSAV', est_astreinte: false, est_intervention: true, code_tarif: null, actif: true, ordre: 1 },
+    { id: 'intervention', code: 'INTER', libelle: 'Intervention', est_astreinte: false, est_intervention: true, code_tarif: null, actif: true, ordre: 1 },
   ],
   grades: [{ id: 'sapeur', libelle: 'Sapeur', ordre: 1, actif: true }],
   tarifsBase: lignesTarifsBaseTest,
@@ -35,7 +35,7 @@ const referentiel: Referentiel = {
 }
 
 function intervention(id: string, debut: string, fin: string): LigneActivite {
-  return { id, user_id: 'u1', activity_type_id: 'vsav', debut, fin, note: null, cree_le: debut, modifie_le: debut }
+  return { id, user_id: 'u1', activity_type_id: 'intervention', debut, fin, note: null, cree_le: debut, modifie_le: debut }
 }
 
 let client: QueryClient

@@ -412,7 +412,7 @@
   - Les restitutions comptent les interventions ensemble, avec un détail par nature.
   - Aucune nature n'est fixée par cette décision : elles sont créées par l'administrateur depuis l'écran d'administration (en production, au J4). Le seed peut en créer avec des taux fictifs.
 - **Conséquences** : migration au J3 (colonne, contrainte d'exclusion astreinte / intervention, tests) ; écran d'administration des natures (case « Est une intervention ») et restitutions, à décrire dans docs/specifications_ecrans.md v1.3 ; seed et jeu de démonstration (étape 3.1) ; cahier des charges v1.19 (sections 3.3, 7, 8, 11 et 13).
-- **Statut** : intégrée au cahier des charges v1.19 ; modifiée par D-050 (indicateur verrouillé dès qu'une activité utilise la nature)
+- **Statut** : intégrée au cahier des charges v1.19 ; modifiée par D-050 (indicateur verrouillé dès qu'une activité utilise la nature) ; modifiée par D-060 (une seule nature d'intervention)
 
 ## D-033 — Ventilation des activités à cheval sur plusieurs périodes
 - **Date** : 17/11/2026
@@ -776,4 +776,39 @@
   5. Caserne « jamais utilisée » : aucun profil ne la référence aujourd'hui ; une caserne quittée par tous ses agents redevient supprimable.
   6. Formulations non spécifiées, reprises de l'ancienne grille ou ajoutées : « Le montant doit être un nombre, par exemple 12,50. », « Le montant a au plus 2 décimales. », « Le montant est trop élevé. », « Le coefficient doit être un nombre, par exemple 1,5. », « Le coefficient a au plus 4 décimales. », « Le coefficient est trop élevé. », « Ce champ ne doit pas dépasser 100 caractères. ».
   7. En « Corriger », un grade archivé déjà choisi peut être conservé ; « Exporter mes données » n'est pas affiché avant le J4.
-- **Statut** : à valider
+- **Statut** : validée par le porteur dans le projet Claude le 11/12/2026 (points 1 à 7 acceptés tels quels)
+
+## D-059 — Durée des interventions sur l'Accueil
+- **Date** : 11/12/2026
+- **Origine** : projet Claude
+- **Contexte** : l'Accueil affiche le nombre d'interventions du mois (D-034), sans le temps passé. Le porteur souhaite le voir, sans alourdir l'écran.
+- **Décision** :
+  - À côté du nombre d'interventions du mois, l'Accueil affiche leur durée réelle totale : « 5 · 4 h 30 ».
+  - Durée réelle (début → fin saisis), jamais la durée payée (D-044).
+  - Les interventions en « taux manquant » sont comptées, une durée ne dépendant pas des taux (même logique que D-035).
+  - Comme toute activité qui n'est pas une astreinte, une intervention est rattachée à la période où elle commence (D-033).
+- **Conséquences** : specifications_ecrans.md v1.5 (7) ; cahier des charges v1.28 (3.8) ; Accueil ; totaux du moteur si la durée des interventions n'y figure pas.
+- **Statut** : intégrée au cahier des charges v1.28
+
+## D-060 — Une seule nature d'intervention
+- **Date** : 11/12/2026
+- **Origine** : projet Claude
+- **Contexte** : D-032 prévoyait une nature par type d'intervention (VSAV, FPT, VRID) et un filtre de regroupement « Interventions » dans la liste des activités. Le porteur ne distinguera pas les types d'engin : le référentiel ne compte qu'une nature « Intervention », et le filtre « Interventions » fait doublon avec le filtre de cette nature.
+- **Décision** :
+  - Une seule nature d'intervention ; aucune nature par type d'engin.
+  - Le filtre de regroupement « Interventions » est supprimé de la liste des activités ; le filtre par nature (dont « Intervention ») reste. Une ancienne adresse `?nature=interventions` est traitée comme une valeur inconnue (filtre « Toutes »).
+  - Le détail dépliable « une ligne par nature d'intervention » de l'Accueil est supprimé ; nombre et durée (D-059) tiennent sur une ligne.
+  - L'indicateur « est une intervention » est conservé : il détermine le mode de calcul « intervention » (D-041), le comptage des interventions (D-034) et la catégorie de rémunération « Interventions ».
+- **Conséquences** : remplace, dans D-032, la règle « une nature par type d'intervention » et le filtre « Interventions » ; specifications_ecrans.md v1.5 (2, 7) ; cahier des charges v1.28 (3.3, 8, 11 et toute autre mention de VSAV, FPT, VRID) ; liste des activités, Accueil ; seed.
+- **Statut** : intégrée au cahier des charges v1.28
+
+## D-061 — Choix techniques de l'étape 3.10 (durée des interventions, une seule nature d'intervention)
+- **Date** : 11/12/2026
+- **Origine** : Claude Code
+- **Contexte** : étape 3.10, application de D-059 et D-060 et des spécifications des écrans v1.5 (sections 2 et 7), branche `feat/j3-10-interventions`. Plan validé par le porteur.
+- **Décision** :
+  1. Moteur : la durée réelle des interventions est ajoutée aux totaux d'une période (`totaliserPeriode`, champ `interventions.dureeMin`, en minutes), avec la fonction pure `dureeReelleIntervention` : durée réelle saisie (`dureeDeclareeMin`), jamais la durée payée ; statuts « ok » et « taux manquant ». Le statut « chevauchement d'astreintes », sans objet pour une intervention, est exclu par prudence. Le calcul des montants n'est pas modifié. Le détail des interventions par nature (`interventions.parNature`), qui ne servait qu'au dépliable retiré de l'Accueil, est supprimé.
+  2. Accueil : quand le nombre d'interventions comprend des anomalies, toute la ligne est en rouge et seul le nombre est précisé : « 3 (dont 1 en anomalie) · 2 h 50 ». La durée comprend aussi ces interventions (D-059), d'où la mise en évidence commune.
+  3. Seed : une seule nature d'intervention, code `INTER`, libellé « Intervention » (les natures VSAV, FPT et VRID sont retirées ; l'ordre des natures suivantes est décalé). Aucune migration : le schéma ne change pas, et la base de recette, sans seed (D-048), n'est pas concernée.
+  4. Liste des activités : le filtre ne connaît plus que « Toutes » et les natures ; toute autre valeur de `?nature=`, dont `interventions`, est ignorée.
+- **Statut** : à valider (point 2 : présentation d'une anomalie dans la ligne « Interventions », non spécifiée)

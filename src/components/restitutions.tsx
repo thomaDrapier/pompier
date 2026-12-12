@@ -1,12 +1,12 @@
 // Éléments communs aux écrans de restitution (Accueil, Activités, Astreintes,
 // Rémunération) : détail dépliable, chiffre d'interventions avec anomalies,
-// bandeau d'anomalie. Composants shadcn/ui par défaut, sans travail
+// nombre et durée des interventions, bandeau d'anomalie. Composants shadcn/ui par défaut, sans travail
 // graphique (D-014).
 
 import { useId, useState, type ReactNode } from 'react'
 import { CATEGORIES } from '@/engine'
-import type { TotauxPeriode } from '@/engine'
-import { formaterMontant } from '@/lib/formats'
+import type { InterventionsPeriode, TotauxPeriode } from '@/engine'
+import { formaterDuree, formaterMontant } from '@/lib/formats'
 import {
   LIBELLES_CATEGORIES,
   compter,
@@ -68,6 +68,35 @@ export function NombreAvecAnomalies({ nombre, enAnomalie }: { nombre: number; en
   return (
     <span className="font-semibold text-destructive">
       {nombre} <span className="text-sm font-normal">({texteDontAnomalies(enAnomalie)})</span>
+    </span>
+  )
+}
+
+/**
+ * Interventions d'une période sur une ligne : « 5 · 4 h 30 » (nombre, puis
+ * durée réelle totale, D-059). Les deux chiffres comptent les interventions
+ * en « taux manquant » : s'il y en a, la ligne entière est mise en évidence
+ * (rouge) et le nombre est précisé par « dont N en anomalie » (règle
+ * « Anomalies », D-034) : « 3 (dont 1 en anomalie) · 2 h 50 ».
+ */
+export function NombreEtDureeInterventions({
+  interventions,
+}: {
+  interventions: InterventionsPeriode
+}) {
+  const { nombre, enAnomalie, dureeMin } = interventions
+  const duree = formaterDuree(dureeMin)
+  if (enAnomalie === 0) {
+    return (
+      <span className="font-semibold">
+        {nombre} · {duree}
+      </span>
+    )
+  }
+  return (
+    <span className="font-semibold text-destructive">
+      {nombre} <span className="text-sm font-normal">({texteDontAnomalies(enAnomalie)})</span> ·{' '}
+      {duree}
     </span>
   )
 }
