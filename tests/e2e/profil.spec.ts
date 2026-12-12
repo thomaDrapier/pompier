@@ -293,11 +293,11 @@ test('g) une activité en « taux manquant » prend un montant après la saisie 
   page,
 }) => {
   const compte = await compteSansGrade()
-  // Intervention VSAV de 2 h le 10/06/2026, saisie avant tout grade.
+  // Intervention de 2 h le 10/06/2026, saisie avant tout grade.
   await requeteSql(
     `insert into public.activities (user_id, activity_type_id, debut, fin)
      select $1, t.id, '2026-06-10T08:00:00+02:00', '2026-06-10T10:00:00+02:00'
-     from public.activity_types t where t.code = 'VSAV'`,
+     from public.activity_types t where t.code = 'INTER'`,
     [compte.id],
   )
 

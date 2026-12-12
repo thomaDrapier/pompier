@@ -16,9 +16,6 @@ import { bornesDuMois, estMoisValide, moisDe, moisPrecedent, moisSuivant } from 
 import { ADRESSES, adresseListe, lireEtatNavigation } from '@/routes/adresses'
 import type { EtatNavigation } from '@/routes/adresses'
 
-/** Valeur du filtre « Interventions » dans l'adresse (?nature=interventions). */
-const FILTRE_INTERVENTIONS = 'interventions'
-
 const LIBELLES_ANOMALIE = {
   taux_manquant: 'Taux manquant',
   chevauchement_astreintes: 'Chevauchement d’astreintes',
@@ -45,13 +42,11 @@ export function ListeActivitesScreen() {
   const moisDemande = parametres.get('mois')
   const mois = estMoisValide(moisDemande) ? moisDemande : moisEnCours
   const natures = useMemo(() => referentiel.data?.natures ?? [], [referentiel.data])
-  // Filtre : « Interventions » (toutes les natures d'intervention, D-032), une
-  // nature, ou rien (« Toutes ») si la valeur est inconnue.
+  // Filtre : une nature, ou rien (« Toutes ») si la valeur est inconnue. Le
+  // filtre de regroupement « Interventions » n'existe plus (D-060) : une
+  // ancienne adresse ?nature=interventions est une valeur inconnue.
   const natureDemandee = parametres.get('nature')
-  const filtre =
-    natureDemandee === FILTRE_INTERVENTIONS || natures.some((nature) => nature.id === natureDemandee)
-      ? natureDemandee
-      : null
+  const filtre = natures.some((nature) => nature.id === natureDemandee) ? natureDemandee : null
 
   const periode = useMemo(() => bornesDuMois(mois), [mois])
   const { calcul, enChargement, erreur } = useCalculPeriode(periode)
@@ -99,7 +94,6 @@ export function ListeActivitesScreen() {
           onChange={(e) => filtrer(e.target.value)}
         >
           <option value="">Toutes</option>
-          <option value={FILTRE_INTERVENTIONS}>Interventions</option>
           {/* Toutes les natures, archivées comprises, pour retrouver les
               activités anciennes (D-018). */}
           {natures.map((nature) => (
@@ -224,13 +218,7 @@ function Lignes({
   // La plus récente en premier ; le filtre ne s'applique qu'aux lignes.
   const lignes = calcul.activites
     .map((activite, index) => ({ activite, resultat: calcul.resultats[index] }))
-    .filter(({ activite }) =>
-      filtre === null
-        ? true
-        : filtre === FILTRE_INTERVENTIONS
-          ? interventions.has(activite.activity_type_id)
-          : activite.activity_type_id === filtre,
-    )
+    .filter(({ activite }) => filtre === null || activite.activity_type_id === filtre)
     .toReversed()
 
   if (lignes.length === 0) {

@@ -14,6 +14,7 @@ import {
   CATEGORIES,
   astreintesDeLaPeriode,
   categorieDe,
+  dureeReelleIntervention,
   ecart,
   historiqueMensuel,
   regrouper,
@@ -23,8 +24,8 @@ import {
 // Référentiel de test. Tous les tarifs sont fictifs (aides-test.ts : astreinte 2,00 €/h, intervention de jour 12,00 €/h, code D 10,00 €/h).
 const natures: Nature[] = [
   { id: 'astreinte', estAstreinte: true, estIntervention: false, codeTarif: null },
-  { id: 'vsav', estAstreinte: false, estIntervention: true, codeTarif: null },
-  { id: 'fpt', estAstreinte: false, estIntervention: true, codeTarif: null },
+  // Une seule nature d'intervention (D-060).
+  { id: 'intervention', estAstreinte: false, estIntervention: true, codeTarif: null },
   { id: 'manoeuvre', estAstreinte: false, estIntervention: false, codeTarif: 'D' },
   { id: 'reunion', estAstreinte: false, estIntervention: false, codeTarif: null }, // sans taux
 ]
@@ -42,7 +43,7 @@ function detailler(activites: ActiviteEntree[], grades: HistoriqueGrade[] = hist
 describe('calculerActivitesDetaillees', () => {
   const activites = [
     activite('a1', 'astreinte', '2026-06-26 08:00', '2026-06-26 12:00'),
-    activite('i1', 'vsav', '2026-06-26 09:00', '2026-06-26 09:45'),
+    activite('i1', 'intervention', '2026-06-26 09:00', '2026-06-26 09:45'),
   ]
 
   it('donne exactement les résultats de calculerActivites', () => {
@@ -73,7 +74,6 @@ describe('categorieDe', () => {
     expect(natures.map(categorieDe)).toEqual([
       'astreinte',
       'intervention',
-      'intervention',
       'autre',
       'autre',
     ])
@@ -98,7 +98,7 @@ describe('ventilation des durées d’astreinte (D-033)', () => {
   it('avec une intervention de 23 h à 1 h : nette 5 h + 7 h, déduite 1 h + 1 h', () => {
     const activites = detailler([
       activite('a1', 'astreinte', '2026-11-15 18:00', '2026-11-16 08:00'),
-      activite('i1', 'vsav', '2026-11-15 23:00', '2026-11-16 01:00'),
+      activite('i1', 'intervention', '2026-11-15 23:00', '2026-11-16 01:00'),
     ])
     const [w46, w47] = regrouper(activites, natures, [
       periodeSemaine('2026-W46'),
@@ -146,7 +146,7 @@ describe('ventilation des durées d’astreinte (D-033)', () => {
     const activites = detailler([
       activite('a1', 'astreinte', '2026-11-17 18:00', '2026-11-18 08:00'),
       activite('a2', 'astreinte', '2026-11-21 08:00', '2026-11-22 08:00'),
-      activite('i1', 'vsav', '2026-11-21 14:00', '2026-11-21 15:30'),
+      activite('i1', 'intervention', '2026-11-21 14:00', '2026-11-21 15:30'),
     ])
     const semaine = totaliserPeriode(activites, natures, periodeSemaine('2026-W47'))
     const jours = regrouper(activites, natures, joursDeLaSemaine('2026-W47'))
@@ -195,9 +195,9 @@ describe('totaux d’une période', () => {
   // Semaine 47 de 2026 : une astreinte, trois interventions, une manœuvre, une réunion sans code de tarif.
   const activites = detailler([
     activite('a1', 'astreinte', '2026-11-17 18:00', '2026-11-18 08:00'),
-    activite('i1', 'vsav', '2026-11-17 23:00', '2026-11-18 00:30'),
-    activite('i2', 'vsav', '2026-11-19 10:00', '2026-11-19 11:00'),
-    activite('i3', 'fpt', '2026-11-20 10:00', '2026-11-20 12:00'),
+    activite('i1', 'intervention', '2026-11-17 23:00', '2026-11-18 00:30'),
+    activite('i2', 'intervention', '2026-11-19 10:00', '2026-11-19 11:00'),
+    activite('i3', 'intervention', '2026-11-20 10:00', '2026-11-20 12:00'),
     activite('g1', 'manoeuvre', '2026-11-21 08:00', '2026-11-21 10:00'),
     activite('r1', 'reunion', '2026-11-21 14:00', '2026-11-21 15:00'),
   ])
@@ -218,10 +218,7 @@ describe('totaux d’une période', () => {
         intervention: {
           montantCentimes: 7200,
           nombre: 3,
-          parNature: [
-            { natureId: 'vsav', montantCentimes: 4800, nombre: 2 },
-            { natureId: 'fpt', montantCentimes: 2400, nombre: 1 },
-          ],
+          parNature: [{ natureId: 'intervention', montantCentimes: 7200, nombre: 3 }],
         },
         autre: {
           montantCentimes: 2000,
@@ -247,15 +244,9 @@ describe('totaux d’une période', () => {
     })
   })
 
-  it('interventions par nature, anomalies et activités de la période', () => {
-    expect(totaux.interventions).toEqual({
-      nombre: 3,
-      enAnomalie: 0,
-      parNature: [
-        { natureId: 'vsav', nombre: 2, enAnomalie: 0 },
-        { natureId: 'fpt', nombre: 1, enAnomalie: 0 },
-      ],
-    })
+  it('interventions (nombre et durée réelle), anomalies et activités de la période', () => {
+    // Durées réelles : 1 h 30 + 1 h + 2 h = 4 h 30 (D-059).
+    expect(totaux.interventions).toEqual({ nombre: 3, enAnomalie: 0, dureeMin: 270 })
     // La réunion n'a pas de taux : anomalie, montant exclu.
     expect(totaux.anomalies).toEqual({ taux_manquant: 1, chevauchement_astreintes: 0 })
     expect(totaux.activites).toEqual(['a1', 'i1', 'i2', 'i3', 'g1', 'r1'])
@@ -265,7 +256,7 @@ describe('totaux d’une période', () => {
     const vide = totaliserPeriode(activites, natures, periodeSemaine('2026-W40'))
     expect(vide.montants.totalCentimes).toBe(0)
     expect(vide.astreintes.dureeNetteMin).toBe(0)
-    expect(vide.interventions).toEqual({ nombre: 0, enAnomalie: 0, parNature: [] })
+    expect(vide.interventions).toEqual({ nombre: 0, enAnomalie: 0, dureeMin: 0 })
     expect(vide.activites).toEqual([])
   })
 })
@@ -274,7 +265,7 @@ describe('anomalies : D-011, D-034, D-035', () => {
   // En 2024, aucun grade n'est en vigueur : tout est en « taux manquant ».
   const sansGrade = detailler([
     activite('a1', 'astreinte', '2024-11-12 18:00', '2024-11-13 08:00'),
-    activite('i1', 'vsav', '2024-11-12 23:00', '2024-11-13 00:00'),
+    activite('i1', 'intervention', '2024-11-12 23:00', '2024-11-13 00:00'),
   ])
   const semaine = totaliserPeriode(sansGrade, natures, periodeSemaine('2024-W46'))
 
@@ -282,12 +273,8 @@ describe('anomalies : D-011, D-034, D-035', () => {
     expect(semaine.astreintes).toMatchObject({ dureeDeclareeMin: 840, dureeDeduiteMin: 60, dureeNetteMin: 780 })
   })
 
-  it('D-034 : une intervention en « taux manquant » compte dans le nombre d’interventions', () => {
-    expect(semaine.interventions).toEqual({
-      nombre: 1,
-      enAnomalie: 1,
-      parNature: [{ natureId: 'vsav', nombre: 1, enAnomalie: 1 }],
-    })
+  it('D-034, D-059 : une intervention en « taux manquant » compte dans le nombre et la durée', () => {
+    expect(semaine.interventions).toEqual({ nombre: 1, enAnomalie: 1, dureeMin: 60 })
   })
 
   it('D-011 : leurs montants restent exclus', () => {
@@ -315,7 +302,7 @@ describe('totaliser (liste des activités) aligné sur D-034 et D-035', () => {
     const resultats = calculerActivites(
       [
         activite('a1', 'astreinte', '2024-11-12 18:00', '2024-11-13 08:00'),
-        activite('i1', 'vsav', '2024-11-12 23:00', '2024-11-13 00:00'),
+        activite('i1', 'intervention', '2024-11-12 23:00', '2024-11-13 00:00'),
       ],
       natures,
       historique,
@@ -378,7 +365,7 @@ describe('astreintesDeLaPeriode (détail d’un jour)', () => {
   it('donne la part de chaque astreinte dans le jour, marquée « à cheval »', () => {
     const activites = detailler([
       activite('a1', 'astreinte', '2026-11-15 18:00', '2026-11-16 08:00'),
-      activite('i1', 'vsav', '2026-11-15 23:00', '2026-11-16 01:00'),
+      activite('i1', 'intervention', '2026-11-15 23:00', '2026-11-16 01:00'),
       activite('a2', 'astreinte', '2026-11-16 09:00', '2026-11-16 12:00'),
     ])
     const [dimanche, lundi] = [periodeJour('2026-11-15'), periodeJour('2026-11-16')]
@@ -421,5 +408,95 @@ describe('astreintesDeLaPeriode (détail d’un jour)', () => {
     expect(parts.reduce((total, part) => total + part.dureeNetteMin, 0)).toBe(
       totaliserPeriode(activites, natures, jour).astreintes.dureeNetteMin,
     )
+  })
+})
+
+describe('durée réelle des interventions d’une période (D-059)', () => {
+  // Novembre 2026.
+  const novembre = periodeMois('2026-11')
+
+  it('additionne les durées réelles, jamais les durées payées : 45 min restent 0 h 45', () => {
+    const activites = detailler([
+      activite('i1', 'intervention', '2026-11-10 10:00', '2026-11-10 10:45'),
+      activite('i2', 'intervention', '2026-11-12 14:00', '2026-11-12 15:05'),
+    ])
+    const [courte] = activites
+    // La première heure est due : 1 h payée (D-040), mais 45 min réelles.
+    expect(courte.resultat.dureePayeeMin).toBe(60)
+    expect(dureeReelleIntervention(courte.resultat)).toBe(45)
+    expect(totaliserPeriode(activites, natures, novembre).interventions).toEqual({
+      nombre: 2,
+      enAnomalie: 0,
+      dureeMin: 110,
+    })
+  })
+
+  it('compte une intervention en « taux manquant » (sans grade à la date)', () => {
+    const activites = detailler(
+      [
+        activite('i1', 'intervention', '2026-11-10 10:00', '2026-11-10 10:45'),
+        activite('i2', 'intervention', '2026-11-12 14:00', '2026-11-12 15:05'),
+      ],
+      [{ gradeId: 'sapeur', dateEffet: '2026-11-11' }],
+    )
+    expect(activites.map(({ resultat }) => resultat.statut)).toEqual(['taux_manquant', 'ok'])
+    expect(totaliserPeriode(activites, natures, novembre).interventions).toEqual({
+      nombre: 2,
+      enAnomalie: 1,
+      dureeMin: 110,
+    })
+  })
+
+  it('un chevauchement d’astreintes est sans objet pour les interventions', () => {
+    const activites = detailler([
+      activite('a1', 'astreinte', '2026-11-17 08:00', '2026-11-17 12:00'),
+      activite('a2', 'astreinte', '2026-11-17 10:00', '2026-11-17 14:00'),
+      activite('i1', 'intervention', '2026-11-17 10:30', '2026-11-17 11:15'),
+    ])
+    const [, , intervention] = activites.toSorted(
+      (a, b) => a.plages.declaree.debut - b.plages.declaree.debut,
+    )
+    expect(intervention.resultat.statut).toBe('ok')
+    const totaux = totaliserPeriode(activites, natures, novembre)
+    expect(totaux.anomalies.chevauchement_astreintes).toBe(2)
+    expect(totaux.interventions).toEqual({ nombre: 1, enAnomalie: 0, dureeMin: 45 })
+  })
+
+  it('une intervention à cheval sur deux mois est rattachée en entier au mois de début', () => {
+    // 30/11 23 h 30 → 01/12 00 h 40 : 1 h 10, toute en novembre (D-033).
+    const activites = detailler([
+      activite('i1', 'intervention', '2026-11-30 23:30', '2026-12-01 00:40'),
+    ])
+    expect(totaliserPeriode(activites, natures, novembre).interventions).toEqual({
+      nombre: 1,
+      enAnomalie: 0,
+      dureeMin: 70,
+    })
+    expect(totaliserPeriode(activites, natures, periodeMois('2026-12')).interventions).toEqual({
+      nombre: 0,
+      enAnomalie: 0,
+      dureeMin: 0,
+    })
+  })
+
+  it('mois vide : 0 intervention, 0 min', () => {
+    expect(totaliserPeriode([], natures, novembre).interventions).toEqual({
+      nombre: 0,
+      enAnomalie: 0,
+      dureeMin: 0,
+    })
+  })
+
+  it('ignore les astreintes et les autres activités', () => {
+    const activites = detailler([
+      activite('a1', 'astreinte', '2026-11-10 08:00', '2026-11-10 12:00'),
+      activite('g1', 'manoeuvre', '2026-11-11 08:00', '2026-11-11 10:00'),
+      activite('r1', 'reunion', '2026-11-11 14:00', '2026-11-11 15:00'),
+    ])
+    expect(totaliserPeriode(activites, natures, novembre).interventions).toEqual({
+      nombre: 0,
+      enAnomalie: 0,
+      dureeMin: 0,
+    })
   })
 })

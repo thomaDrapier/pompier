@@ -15,7 +15,7 @@ import {
 // Référentiel de test. Tous les tarifs sont fictifs (src/data/aides-test.ts).
 const natures: LigneNature[] = [
   { id: 'astreinte', code: 'AST', libelle: 'Astreinte', est_astreinte: true, est_intervention: false, code_tarif: null, actif: true, ordre: 1 },
-  { id: 'vsav', code: 'VSAV', libelle: 'Intervention VSAV', est_astreinte: false, est_intervention: true, code_tarif: null, actif: true, ordre: 2 },
+  { id: 'intervention', code: 'INTER', libelle: 'Intervention', est_astreinte: false, est_intervention: true, code_tarif: null, actif: true, ordre: 2 },
 ]
 const historique: LigneHistoriqueGrade[] = [
   { id: 'h1', user_id: 'u1', grade_id: 'sapeur', date_effet: '2025-01-01' },
@@ -39,8 +39,8 @@ const lignes = [
   // Astreinte à cheval sur mai et juin 2026 (heures d'été : UTC+2).
   ligne('a1', 'astreinte', '2026-05-31T18:00:00+02:00', '2026-06-01T08:00:00+02:00'),
   // Intervention de jour, un lundi ordinaire (tarif A) : 2 h en mai, 1 h en juin.
-  ligne('i1', 'vsav', '2026-05-11T10:00:00+02:00', '2026-05-11T12:00:00+02:00'),
-  ligne('i2', 'vsav', '2026-06-10T10:00:00+02:00', '2026-06-10T11:00:00+02:00'),
+  ligne('i1', 'intervention', '2026-05-11T10:00:00+02:00', '2026-05-11T12:00:00+02:00'),
+  ligne('i2', 'intervention', '2026-06-10T10:00:00+02:00', '2026-06-10T11:00:00+02:00'),
 ]
 const calcul = calculerDetaille(lignes, natures, historique, taux)
 

@@ -15,7 +15,7 @@
 //   période qui contient son début.
 // - Totaux : montants des activités « ok » (D-011) ; durées d'astreinte des
 //   statuts « ok » et « taux manquant » (D-035) ; interventions : toutes,
-//   anomalies comptées à part (D-034).
+//   anomalies comptées à part (D-034), avec leur durée réelle totale (D-059).
 //
 // Unités : minutes et centimes entiers (D-012). Module pur.
 
@@ -29,6 +29,7 @@ import type {
   CompteInterventions,
   DureesAstreinte,
   Nature,
+  ResultatActivite,
   StatutActivite,
   TotalCodeTarif,
 } from './types'
@@ -67,9 +68,16 @@ export interface DureesNature extends DureesAstreinte {
   natureId: string
 }
 
-/** Nombre d'interventions d'une nature, anomalies comprises (D-034). */
-export interface InterventionsNature extends CompteInterventions {
-  natureId: string
+/**
+ * Interventions d'une période : nombre (D-034) et durée réelle totale (D-059).
+ * Une seule nature d'intervention : pas de détail par nature (D-060).
+ */
+export interface InterventionsPeriode extends CompteInterventions {
+  /**
+   * Durée réelle totale en minutes (début → fin saisis), jamais la durée
+   * payée (D-044) ; statuts « ok » et « taux manquant » (D-059).
+   */
+  dureeMin: number
 }
 
 /** Totaux d'une période. */
@@ -87,8 +95,8 @@ export interface TotauxPeriode {
    * (D-033), statuts « ok » et « taux manquant » (D-035).
    */
   astreintes: DureesAstreinte & { parNature: DureesNature[] }
-  /** Interventions qui commencent dans la période, toutes (D-034). */
-  interventions: CompteInterventions & { parNature: InterventionsNature[] }
+  /** Interventions qui commencent dans la période (D-033, D-034, D-059). */
+  interventions: InterventionsPeriode
   /** Activités en anomalie qui commencent dans la période, par statut. */
   anomalies: { taux_manquant: number; chevauchement_astreintes: number }
   /**
@@ -98,6 +106,19 @@ export interface TotauxPeriode {
   aCheval: string[]
   /** Activités qui commencent dans la période, par début croissant. */
   activites: string[]
+}
+
+/**
+ * Durée comptée d'une intervention dans la durée des interventions d'une
+ * période (D-059) : sa durée réelle, début → fin saisis, en minutes, jamais
+ * sa durée payée (première heure due, quart d'heure commencé, D-044). Une
+ * durée ne dépendant pas des taux, une intervention en « taux manquant » est
+ * comptée (même logique que D-035). Le statut « chevauchement d'astreintes »
+ * ne concerne que les astreintes (D-010) : il est sans objet ici, et exclu
+ * par prudence.
+ */
+export function dureeReelleIntervention(resultat: ResultatActivite): number {
+  return resultat.statut === 'chevauchement_astreintes' ? 0 : resultat.dureeDeclareeMin
 }
 
 function dureeDans(plages: readonly Plage[], periode: Plage): number {
@@ -119,7 +140,7 @@ function totauxVides(periode: PeriodeNommee): TotauxPeriode {
       parCodeTarif: [],
     },
     astreintes: { dureeDeclareeMin: 0, dureeDeduiteMin: 0, dureeNetteMin: 0, parNature: [] },
-    interventions: { nombre: 0, enAnomalie: 0, parNature: [] },
+    interventions: { nombre: 0, enAnomalie: 0, dureeMin: 0 },
     anomalies: { taux_manquant: 0, chevauchement_astreintes: 0 },
     aCheval: [],
     activites: [],
@@ -199,16 +220,10 @@ export function totaliserPeriode(
     totaux.activites.push(resultat.id)
 
     if (nature.estIntervention) {
-      const enAnomalie = statut === 'ok' ? 0 : 1
+      // Nombre : toutes les interventions, anomalies dénombrées à part (D-034).
       totaux.interventions.nombre += 1
-      totaux.interventions.enAnomalie += enAnomalie
-      const detail = detailDe(totaux.interventions.parNature, nature.id, () => ({
-        natureId: nature.id,
-        nombre: 0,
-        enAnomalie: 0,
-      }))
-      detail.nombre += 1
-      detail.enAnomalie += enAnomalie
+      if (statut !== 'ok') totaux.interventions.enAnomalie += 1
+      totaux.interventions.dureeMin += dureeReelleIntervention(resultat)
     }
 
     if (statut !== 'ok') {
@@ -236,7 +251,6 @@ export function totaliserPeriode(
   const parRang = (a: { natureId: string }, b: { natureId: string }) =>
     (rang.get(a.natureId) ?? 0) - (rang.get(b.natureId) ?? 0)
   totaux.astreintes.parNature.sort(parRang)
-  totaux.interventions.parNature.sort(parRang)
   for (const categorie of CATEGORIES) totaux.montants.parCategorie[categorie].parNature.sort(parRang)
 
   return totaux
