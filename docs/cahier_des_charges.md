@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.27 |
+| **Version** | 1.28 |
 | **Date** | 11/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
@@ -94,11 +94,11 @@ flowchart LR
 
 ### 3.3 Natures d'activité
 
-Liste fixe, gérée uniquement par l'administrateur dans le référentiel. Liste initiale proposée (à valider) : astreinte, intervention (une nature par type d'intervention, D-032), manœuvre, formation, administratif. L'application ne gère pas les gardes : aucune nature de type « garde » (D-042). Chaque nature possède :
+Liste fixe, gérée uniquement par l'administrateur dans le référentiel. Liste initiale proposée (à valider) : astreinte, intervention (une seule nature, D-060), manœuvre, formation, administratif. L'application ne gère pas les gardes : aucune nature de type « garde » (D-042). Chaque nature possède :
 
 - un libellé obligatoire et unique (sans distinction de casse, D-026) et un code court, obligatoire, unique (sans distinction de casse) et modifiable à tout moment ; le code est purement informatif : aucune règle ne s'appuie sur sa valeur (D-023) ;
 - un indicateur « est une astreinte » (c'est lui qui déclenche la règle de déduction). Il n'est modifiable que tant qu'aucune activité n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base. Pour changer de comportement, on crée une nouvelle nature et on archive l'ancienne (D-022) ;
-- un indicateur « est une intervention », qui sert aux restitutions (comptage et mise en avant des interventions, détail par nature) et détermine le mode de calcul « intervention » (D-041) ; il ne peut pas être coché avec « est une astreinte ». Comme « est une astreinte », il n'est modifiable que tant qu'aucune activité, de quelque utilisateur que ce soit, n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base (D-050). Les types d'interventions (par exemple VSAV, FPT, VRID) sont des natures distinctes (D-032) ;
+- un indicateur « est une intervention », qui sert aux restitutions (comptage et mise en avant des interventions) et détermine le mode de calcul « intervention » (D-041) ; il ne peut pas être coché avec « est une astreinte ». Comme « est une astreinte », il n'est modifiable que tant qu'aucune activité, de quelque utilisateur que ce soit, n'utilise la nature ; il est ensuite verrouillé, dans l'interface et dans la base (D-050). ;
 - un mode de calcul, qui découle des indicateurs (D-041) : « astreinte » si la nature est une astreinte, « intervention » si elle est une intervention, sinon « taux fixe ». Une nature à taux fixe porte un code de tarif (`code_tarif`, parmi A, B, C et D) choisi par l'administrateur, par exemple D pour les manœuvres, les stages et les tâches administratives, A pour un formateur (règlement intérieur, p. 41 et 42) ; une astreinte ou une intervention n'a pas de code de tarif. Le code de tarif est obligatoire à l'enregistrement d'une nature à taux fixe ; ce contrôle est fait dans l'interface (D-054). Une nature à taux fixe déjà utilisée sans code de tarif reste en « taux manquant ». Le code de tarif est verrouillé de la même façon, dans l'interface et dans la base, dès qu'une activité utilise la nature (D-050). Pour changer le calcul d'une nature utilisée, on crée une nouvelle nature et on archive l'ancienne (D-018) ; les activités existantes et leurs montants restent inchangés. Le calcul de chaque mode est décrit en 3.5 ;
 - un indicateur « actif / archivé » : une nature archivée n'est plus proposée à la saisie d'une nouvelle activité, mais reste visible dans l'historique, conservable en modification d'une activité existante et calculée normalement (D-018).
 
@@ -220,7 +220,7 @@ L'astreinte nette (3,00 h, exemple de référence de 3.4) est calculée avec la 
 - Casernes : création, modification, archivage, réactivation ; libellé obligatoire et unique sans distinction de casse, ordre ; suppression seulement si jamais utilisée (D-057).
 - Un grade ou une nature ne peut être supprimé que s'il n'a jamais servi (aucune activité, aucun tarif de base, aucun historique de grade) ; sinon il est archivé. L'archivage n'a aucun effet sur le calcul (D-018).
 - Tarifs de base (D-041) : un montant horaire par grade, en euros à 2 décimales, positif ou nul, avec date d'effet et historique consultable ; une seule ligne par grade et par date d'effet.
-- Coefficients (D-041) : un coefficient par code de tarif (A, B, C, D et ASTREINTE), positif ou nul, à 4 décimales, avec date d'effet et historique consultable ; une seule ligne par code et par date d'effet. Valeurs du règlement intérieur : A = 1 ; B = 2 ; C = 1,5 ; D = 0,75 ; ASTREINTE : taux d'astreinte saisi par l'administrateur (9 % selon la dernière mention du règlement, p. 40).
+- Coefficients (D-041) : un coefficient par code de tarif (A, B, C, D et ASTREINTE), positif ou nul, à 4 décimales, avec date d'effet et historique consultable ; une seule ligne par code et par date d'effet. Valeurs du règlement intérieur : A = 1 ; B = 2 ; C = 1,5 ; D = 0,75 ; ASTREINTE : 0,09 (9 %, règlement p. 40, confirmé par le porteur le 11/12/2026), saisi par l'administrateur.
 - Code de tarif des natures à taux fixe (A, B, C ou D), choisi par l'administrateur (3.3).
 - Gestion des utilisateurs : création, désactivation, rôle.
 - Le référentiel est unique et commun à tous les utilisateurs : aucun agent ne peut modifier un tarif de base ou un coefficient, ni en créer de personnalisé. Écriture réservée à l'administrateur, lecture pour tout utilisateur connecté, aucun droit pour un visiteur non connecté (D-009, D-041).
@@ -246,7 +246,7 @@ L'utilisateur doit pouvoir consulter :
 4. **La rémunération par semaine** : semaine ISO (lundi à dimanche), avec détail par nature.
 5. **L'historique de rémunération par mois** : tableau et graphique, avec total par nature et comparaison au mois précédent.
 
-**Écran d'accueil :** synthèse du mois en cours (heures d'astreinte nettes, nombre d'interventions (anomalies comprises et signalées, D-034), rémunération cumulée) et accès direct à la saisie.
+**Écran d'accueil :** synthèse du mois en cours (heures d'astreinte nettes, nombre d'interventions (anomalies comprises et signalées, D-034), rémunération cumulée) et accès direct à la saisie. Sur l'Accueil, le nombre d'interventions du mois est accompagné de leur durée réelle totale, interventions en « taux manquant » comprises (D-059).
 
 **Règle de ventilation temporelle (D-033) :** les durées déclarée, déduite et nette d'une astreinte sont ventilées sur chaque période qu'elle traverse, par découpage exact aux limites de période en heure de Paris (minuit ; lundi 0 h ; le 1er à 0 h). Le montant d'une activité, et toute autre activité, sont rattachés en entier à la période de la date de début (règle provisoire, à revoir avant le J5). Les écrans signalent les astreintes dont les heures sont réparties sur plusieurs périodes.
 
@@ -474,7 +474,7 @@ Cette section donne la liste des écrans. Le détail de chaque écran fait l'obj
 1. Connexion / inscription.
 2. Accueil : synthèse du mois, bouton de saisie rapide.
 3. Saisie / modification d'une activité.
-4. Liste des activités (filtres par période et nature), avec les interventions mises en avant (natures « est une intervention », D-032).
+4. Liste des activités (filtres par période et nature), avec les interventions mises en avant (natures « est une intervention », D-032 ; une seule nature d'intervention, D-060).
 5. Astreintes : déclarée, déduite, nette, par période.
 6. Rémunération : par activité, par semaine, historique mensuel avec graphique.
 7. Profil : identité, caserne, grade (un seul visible), taux d'indemnisation, mot de passe, export de ses données (J4).
@@ -532,7 +532,7 @@ flowchart LR
 
 ## 11. Points ouverts à valider
 
-- Liste définitive des natures d'activité et lesquelles sont considérées comme « astreinte ». Interventions : une nature par type d'engin (VSAV, FPT, VRID), D-032.
+- Liste définitive des natures d'activité et lesquelles sont considérées comme « astreinte ». Interventions : une seule nature, aucune nature par type d'engin (D-060).
 - ~~Qui renseigne le grade d'un utilisateur et ses promotions~~ : tranché par D-017, c'est l'utilisateur lui-même.
 - ~~Gardes au centre~~ : hors périmètre, l'application ne gère pas les gardes (D-042).
 - ~~Règle d'arrondi~~ : tranchée par D-040 (interventions : première heure due, puis tout quart d'heure commencé ; montant d'une activité arrondi une seule fois au centime, demi vers le haut). La proratisation à la minute ne s'applique plus aux interventions.
@@ -613,3 +613,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.25 | 08/12/2026 | Intégration de la décision D-048 : environnements local, recette et production ; Cloudflare ; déploiement continu par GitHub Actions après les contrôles. Sections 6, 6.3, 10 et 11 mises à jour. |
 | 1.26 | 08/12/2026 | Intégration des décisions D-050 (verrou de « est une intervention » et du code de tarif dès qu'une activité utilise la nature) et D-051 (natures à taux fixe au centième d'heure). Sections 3.3 et 3.5 mises à jour. Intégration de la décision D-052 (filtre de chemins du workflow de recette ; une seule branche et une seule fusion par instruction) : sections 12.2 et 12.3 mises à jour ; sections 6.3 et 9 mises en cohérence avec D-051 et D-052. |
 | 1.27 | 11/12/2026 | Intégration des décisions D-054 (code de tarif obligatoire pour une nature à taux fixe), D-055 (validation renforcée des tarifs de base et des coefficients), D-056 (un seul grade visible, changement et correction) et D-057 (écran Profil, casernes, aucun coefficient affiché à l'agent). Sections 3.3, 3.5, 3.6, 3.7, 7 et 8 mises à jour. |
+| 1.28 | 11/12/2026 | Intégration des décisions D-059 (durée réelle des interventions sur l'Accueil) et D-060 (une seule nature d'intervention, suppression du filtre « Interventions »). Coefficient ASTREINTE de 0,09 confirmé par le porteur. Sections 3.3, 3.6, 3.8, 8 et 11 mises à jour. |

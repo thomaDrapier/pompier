@@ -189,8 +189,8 @@ l'identité du profil et les casernes :
 **sur la base locale uniquement**. Il ne doit jamais être appliqué en production.
 Tout y est **fictif** :
 
-- 8 natures : Astreinte (seule astreinte) ; Intervention VSAV, Intervention FPT,
-  Intervention VRID (cochées « est une intervention », D-032) ; Manœuvre,
+- 6 natures : Astreinte (seule astreinte) ; Intervention (code `INTER`, seule
+  nature cochée « est une intervention », D-060) ; Manœuvre,
   Formation, Administratif (taux fixe, code de tarif D) ; « Réunion (démo, sans
   taux) », volontairement sans code de tarif, pour produire des « taux
   manquant ». Aucune garde (D-042) ;
@@ -223,8 +223,8 @@ se rejoue sans erreur à toute date. Il contient :
 - chaque semaine : astreintes de nuit (mardi et jeudi, 18 h → 8 h), de week-end
   (samedi 8 h → dimanche 8 h, donc la nuit d'un changement d'heure si la période
   en contient un) et du dimanche 18 h au lundi 8 h (à cheval sur deux semaines) ;
-  interventions VSAV (les plus nombreuses), FPT et VRID, pendant et hors astreinte,
-  de jour, de nuit et le dimanche, dont plusieurs de moins d'une heure ;
+  interventions pendant et hors astreinte, de jour, de nuit et le dimanche, dont
+  plusieurs de moins d'une heure ;
   formation, manœuvre, administratif ; une réunion sans code de tarif toutes les
   trois semaines ;
 - une intervention de 45 min chaque jour férié fixe de la période (tarif C) ;
