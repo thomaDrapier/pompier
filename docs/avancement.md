@@ -3,21 +3,29 @@
 > Point de reprise de toute nouvelle conversation (projet Claude ou Claude Code) : lire « État actuel », puis la fin du journal. « État actuel » est réécrit à chaque mise à jour ; le journal ne fait que s'allonger
 
 ## État actuel (mis à jour le 26/12/2026)
-- **En cours** : J4. Design provisoire validé par le porteur sur la recette le 26/12/2026 : la condition de D-067 (point 5) est levée. Production prête, pas encore publiée par le workflow ; tous ses secrets et variables GitHub sont saisis depuis le 25/12/2026. Base de production : les 8 migrations (`…_init_schema.sql` à `20261225213428_droits_tables.sql`, D-062), sans seed ; inscription publique désactivée ; compte administrateur créé ; référentiel copié de la recette (7 grades et leurs tarifs, 5 coefficients, 2 natures, 1 caserne). Worker Cloudflare `spv-production` créé avec une page d'attente : https://spv-production.drapierthomas-ozanam.workers.dev ; Site URL et Redirect URLs de Supabase réglées sur cette adresse (porteur et projet Claude, 25/12/2026).
+- **En cours** : J4, essai du porteur en recette depuis le 26/12/2026 (D-069), pour un mois environ ; la suite du J4 est suspendue pendant ce temps. Design provisoire : premier avis favorable du porteur le 26/12/2026, validation au cours de l'essai (D-069, point 4). Production prête, pas encore publiée par le workflow ; tous ses secrets et variables GitHub sont saisis depuis le 25/12/2026. Base de production : les 8 migrations (`…_init_schema.sql` à `20261225213428_droits_tables.sql`, D-062), sans seed ; inscription publique désactivée ; compte administrateur créé ; référentiel copié de la recette (7 grades et leurs tarifs, 5 coefficients, 2 natures, 1 caserne). Worker Cloudflare `spv-production` créé avec une page d'attente : https://spv-production.drapierthomas-ozanam.workers.dev ; Site URL et Redirect URLs de Supabase réglées sur cette adresse (porteur et projet Claude, 25/12/2026).
 - **Dernière étape terminée** : J4 · étape 4.2, design provisoire de tous les écrans (25/12/2026, D-067, choix techniques D-068) : thème commun, menu en bas de l'écran, déconnexion et administration depuis Profil, anomalies en ambre, nouvelles icônes ; cahier des charges v1.32, spécifications des écrans v1.6. Recette en ligne : https://spv-recette.drapierthomas-ozanam.workers.dev.
-- **Prochaine action** (porteur) : 1) poser et pousser la première étiquette de version `v1.0.0-beta.1` sur `main` (README, « Publier une version ») ; 2) suivre le workflow Production ; 3) vérifier l'application à l'adresse de production.
+- **Prochaine action** : (porteur) utiliser la recette pendant un mois, jusqu'à fin janvier 2027, puis transmettre ses retours au projet Claude ; (projet Claude) trier les retours et préparer les ajustements. Aucune étiquette de version avant la fin des cycles d'essai, sur décision explicite du porteur (D-069).
 - **En attente** :
   - Exporter mes données (Profil) : J4.
   - Création des comptes avec le grade (J5, D-056).
   - D-051 à revérifier sur le premier état des indemnités du SDIS qui comportera une ligne de taux fixe.
   - Décision sur le critère « score PWA Lighthouse » (cahier des charges section 9) : la catégorie PWA a été retirée de Lighthouse.
-  - Test de la PWA sur smartphone, sur la recette (D-048), après les réglages du porteur dans Supabase.
+  - Test de la PWA sur smartphone, sur la recette (D-048) : pendant l'essai (D-069).
+  - Avant d'inviter des testeurs : sauvegardes automatiques, requête quotidienne contre la mise en pause, envoi des e-mails, écran d'invitation, page Confidentialité.
+  - La recette n'a pas de sauvegarde automatique pendant l'essai.
+  - La base de production, inutilisée, peut être mise en pause par Supabase : à relancer avant la première publication.
   - Nom de domaine de la production : à décider dans le projet Claude ; adresse provisoire en `workers.dev` d'ici là (D-065).
   - Docker Desktop (poste du porteur) ne démarrait plus : deux sockets périmés du 06/12 bloquaient le démarrage ; les dossiers `%LOCALAPPDATA%\Docker\run` et `%LOCALAPPDATA%\docker-secrets-engine` ont été renommés en `….ancien-20261208` (rien supprimé). Ils peuvent être effacés.
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
-- **Branches ouvertes** : aucune (feat/j4-2-design-provisoire fusionnée dans main le 25/12/2026).
+- **Branches ouvertes** : aucune (docs/d069-essai-recette fusionnée dans main le 26/12/2026).
 
 ## Journal
+
+### 26/12/2026 — J4 · essai du porteur en recette avant la première publication en production (D-069)
+- **Fait** : D-069 recopiée ; statut de D-048 complété ; cahier des charges v1.33 (6.3, 10, 13) ; `CLAUDE.md` (environnements, aucune publication en production avant la fin des cycles d'essai) ; données de la recette précisées aussi dans le README et `docs/architecture-recette.html`. « État actuel » réécrit : la première étiquette de version n'est plus la prochaine action, et la validation du design notée le même jour (entrée suivante) devient un premier avis, à confirmer au cours de l'essai. Documentation seule : aucun code modifié, aucune étiquette posée.
+- **Branche** : docs/d069-essai-recette
+- **Décisions liées** : D-048, D-052, D-064, D-065, D-067, D-069
 
 ### 26/12/2026 — J4 · design provisoire validé par le porteur (D-067)
 - **Fait** : validation du design par le porteur sur la recette ; la première publication en production peut avoir lieu (D-067, point 5). Vérifié avant publication : version `1.0.0-beta.1` dans `package.json`, aucune étiquette existante, tous les secrets et variables attendus par `production.yml` présents dans GitHub (noms seulement). Documentation seule : aucun code modifié, aucune étiquette posée.

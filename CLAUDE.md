@@ -111,10 +111,16 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
   `authenticated` (sans `TRUNCATE`), active la RLS et retire les droits du rôle `anon`
   (D-062).
 
-## Environnements (D-048, D-065)
+## Environnements (D-048, D-065, D-069)
 - Local (Supabase local, seed et comptes fictifs), recette (projet Supabase en ligne et
-  Cloudflare, données fictives, aucun seed) et production (projet Supabase et Worker
-  `spv-production` séparés, données réelles, aucun seed).
+  Cloudflare, données fictives, plus les activités réelles du seul porteur pendant
+  l'essai, aucun seed) et production (projet Supabase et Worker `spv-production`
+  séparés, données réelles, aucun seed).
+- Essai du porteur en recette depuis le 26/12/2026 (D-069) : aucune publication en
+  production avant la fin des cycles d'essai, de retours et d'ajustements, sur décision
+  explicite du porteur. Jamais de donnée réelle d'une autre personne en recette, note
+  comprise. Une anomalie grave (montant ou durée faux, perte de données, connexion
+  impossible) est corrigée sans attendre la fin de l'essai.
 - Chaîne `.github/workflows/recette.yml` à chaque mise à jour de `main` : contrôles de
   D-025 contre un Supabase local, puis seulement s'ils réussissent, migrations de la
   base de recette et publication sur Cloudflare. Une mise à jour qui ne touche que de

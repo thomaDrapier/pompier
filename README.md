@@ -364,7 +364,7 @@ déroulé d'une mise à jour.
 | Environnement | Base Supabase | Interface | Données |
 | --- | --- | --- | --- |
 | Local | Supabase local (Docker, `npx supabase start`) | `npm run dev` ou `npm run preview` | seed et comptes fictifs (`npx supabase db reset`) |
-| Recette | projet Supabase en ligne de recette | Cloudflare Workers : `https://spv-recette.<sous-domaine>.workers.dev` | données fictives saisies à la main, **jamais de seed** |
+| Recette | projet Supabase en ligne de recette | Cloudflare Workers : `https://spv-recette.<sous-domaine>.workers.dev` | données fictives saisies à la main, et données réelles du seul porteur pendant l'essai (D-069), **jamais de seed** |
 | Production | projet Supabase en ligne de production, séparé de la recette | Cloudflare Workers : `https://spv-production.<sous-domaine>.workers.dev` (adresse provisoire) | données réelles, **jamais de seed** ; voir [Environnement de production](#environnement-de-production) |
 
 ### Chaîne de déploiement (`.github/workflows/recette.yml`)
