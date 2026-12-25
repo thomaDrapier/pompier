@@ -136,11 +136,13 @@ test('a) un utilisateur non administrateur ne voit pas « Administration » et r
 test('a) le compte administrateur fictif du seed voit « Administration »', async ({ page }) => {
   await page.goto('/activites')
   await seConnecter(page, 'admin@example.com', 'admin-spv-local')
-  await menu(page).getByRole('link', { name: 'Administration' }).click()
+  // Accès depuis le profil, et non plus depuis le menu (D-067).
+  await menu(page).getByRole('link', { name: 'Profil' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Administration' }).click()
   // /admin mène à l'onglet Grades.
   await expect(page).toHaveURL(/\/admin\/grades$/)
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible()
-  // Menu complet de l'administrateur : il tient dans la largeur de l'écran.
+  // Les rubriques de l'administration tiennent dans la largeur de l'écran.
   await verifierSansDefilementHorizontal(page)
 })
 

@@ -1,12 +1,15 @@
 import { useState } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
-import { Button } from '@/components/ui/button'
-import { EtatLecture } from '@/components/communs'
+import { Encadre, EtatLecture, EtatVide } from '@/components/communs'
+import { Page } from '@/components/Page'
 import {
   BandeauAnomalies,
   DetailRemuneration,
   NombreEtDureeInterventions,
 } from '@/components/restitutions'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { dateParis, gradeALaDate } from '@/data/affichage-referentiel'
 import type { LigneNature } from '@/data/conversions'
 import { cleMois } from '@/engine'
@@ -17,9 +20,8 @@ import { useRestitutionMois } from '@/hooks/useRestitutions'
 import { formaterDuree, formaterMois } from '@/lib/formats'
 import { texteAstreintesAChevalMois } from '@/lib/textes'
 import { ADRESSES, adresseAstreintes } from '@/routes/adresses'
-import type { EtatNavigation } from '@/routes/adresses'
 
-// Accueil — /accueil (spécifications des écrans v1.5, section 7) : l'essentiel
+// Accueil — /accueil (spécifications des écrans v1.6, section 7) : l'essentiel
 // du mois en cours (heure de Paris), sans navigation entre les mois.
 //
 // Tous les chiffres viennent du module de regroupement (useRestitutionMois) :
@@ -41,43 +43,35 @@ export function AccueilScreen() {
     historique.data !== undefined && gradeALaDate(historique.data, dateParis(maintenant)) === null
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 pb-24">
-      <h1 className="text-xl font-semibold">Accueil</h1>
-      <h2 className="font-medium capitalize">{formaterMois(mois)}</h2>
-
-      {sansGrade && (
-        <p className="rounded-md border border-destructive px-3 py-2 text-sm text-destructive">
-          Renseignez votre grade dans{' '}
-          <Link to={ADRESSES.profil} className="underline">
-            votre profil
-          </Link>{' '}
-          pour calculer vos montants.
-        </p>
-      )}
-
+    <Page titre="Accueil" surtitre={formaterMois(mois)} retourSaisie={ADRESSES.accueil}>
       <EtatLecture enChargement={restitution.enChargement} erreur={restitution.erreur !== null} />
 
       {totaux && <SyntheseMois totaux={totaux} natures={natures} />}
 
-      <Link to={ADRESSES.activites} className="self-start text-sm underline">
-        Voir les activités du mois
-      </Link>
+      {sansGrade && (
+        <Encadre type="anomalie">
+          Renseignez votre grade dans{' '}
+          {/* Marge verticale : zone tactile de 44 px, sans écarter les lignes du texte. */}
+          <Link to={ADRESSES.profil} className="py-3.5 font-bold underline underline-offset-2">
+            votre profil
+          </Link>{' '}
+          pour calculer vos montants.
+        </Encadre>
+      )}
 
-      {/* Toujours visible, en bas de l'écran, à portée du pouce. */}
-      <div className="fixed inset-x-0 bottom-0 border-t bg-background p-3">
-        <Button asChild size="lg" className="mx-auto flex w-full max-w-xl">
-          <Link
-            to={ADRESSES.nouvelleActivite}
-            state={{ retour: ADRESSES.accueil } satisfies EtatNavigation}
-          >
-            Nouvelle activité
-          </Link>
-        </Button>
-      </div>
-    </main>
+      {totaux && <PrecisionsMois totaux={totaux} />}
+
+      <Button asChild variant="link" className="self-start px-1">
+        <Link to={ADRESSES.activites}>
+          Voir les activités du mois
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>
+    </Page>
   )
 }
 
+/** Rémunération en grand, puis astreinte nette et interventions côte à côte (D-067). */
 function SyntheseMois({
   totaux,
   natures,
@@ -85,39 +79,41 @@ function SyntheseMois({
   totaux: TotauxPeriode
   natures: readonly LigneNature[]
 }) {
+  return (
+    <section aria-label="Synthèse du mois" className="flex flex-col gap-3">
+      <DetailRemuneration totaux={totaux} natures={natures} ton="peche" />
+
+      <div className="grid grid-cols-2 gap-3">
+        {/* Toucher : écran Astreintes, vue Mois, mois en cours (spécifications 7). */}
+        <Card asChild ton="lavande" className="gap-1.5">
+          <Link to={adresseAstreintes('mois', totaux.periode.cle)}>
+            <span className="text-sm font-bold">Astreinte nette</span>
+            <span className="chiffres text-xl leading-tight font-extrabold text-foreground">
+              {formaterDuree(totaux.astreintes.dureeNetteMin)}
+            </span>
+          </Link>
+        </Card>
+
+        {/* Nombre et durée réelle ensemble, sans détail (D-059, D-060). */}
+        <Card role="group" aria-label="Interventions du mois" className="items-start gap-1.5">
+          <span className="text-sm font-bold text-peche-texte">Interventions</span>
+          <NombreEtDureeInterventions interventions={totaux.interventions} />
+        </Card>
+      </div>
+    </section>
+  )
+}
+
+/** Bandeaux sous la synthèse : anomalies, astreintes à cheval, mois vide. */
+function PrecisionsMois({ totaux }: { totaux: TotauxPeriode }) {
   const aCheval = texteAstreintesAChevalMois(totaux.aCheval.length)
   const vide = totaux.activites.length === 0 && totaux.astreintes.dureeDeclareeMin === 0
 
   return (
     <>
       <BandeauAnomalies anomalies={totaux.anomalies} />
-
-      <section aria-label="Synthèse du mois" className="flex flex-col gap-2 rounded-md border p-3">
-        {/* Toucher : écran Astreintes, vue Mois, mois en cours (spécifications 7). */}
-        <Link
-          to={adresseAstreintes('mois', totaux.periode.cle)}
-          className="flex items-baseline justify-between gap-2 py-1 underline-offset-4 hover:underline"
-        >
-          <span>Astreinte nette</span>
-          <span className="font-semibold">{formaterDuree(totaux.astreintes.dureeNetteMin)}</span>
-        </Link>
-
-        {/* Nombre et durée réelle sur une ligne, sans détail (D-059, D-060). */}
-        <div
-          role="group"
-          aria-label="Interventions du mois"
-          className="flex items-baseline justify-between gap-2 py-1"
-        >
-          <span>Interventions</span>
-          <NombreEtDureeInterventions interventions={totaux.interventions} />
-        </div>
-
-        <DetailRemuneration totaux={totaux} natures={natures} />
-      </section>
-
-      {aCheval && <p className="text-sm text-muted-foreground">{aCheval}</p>}
-
-      {vide && <p className="text-muted-foreground">Aucune activité ce mois-ci.</p>}
+      {aCheval && <Encadre type="information">{aCheval}</Encadre>}
+      {vide && <EtatVide>Aucune activité ce mois-ci.</EtatVide>}
     </>
   )
 }

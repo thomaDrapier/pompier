@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { MessageErreur } from '@/components/communs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -44,7 +45,7 @@ export function NouveauMotDePasseScreen() {
   return (
     <EcranAuth titre="Nouveau mot de passe" description="Choisissez votre nouveau mot de passe.">
       <form onSubmit={enregistrer} className="flex flex-col gap-4" noValidate>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="nouveau-mot-de-passe">Nouveau mot de passe</Label>
           <Input
             id="nouveau-mot-de-passe"
@@ -59,7 +60,7 @@ export function NouveauMotDePasseScreen() {
             {LONGUEUR_MIN_MOT_DE_PASSE} caractères minimum.
           </p>
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="confirmation-mot-de-passe">Confirmation</Label>
           <Input
             id="confirmation-mot-de-passe"
@@ -70,11 +71,7 @@ export function NouveauMotDePasseScreen() {
             onChange={(e) => setConfirmation(e.target.value)}
           />
         </div>
-        {erreur && (
-          <p role="alert" className="text-sm text-destructive">
-            {erreur}
-          </p>
-        )}
+        <MessageErreur message={erreur} />
         <Button type="submit" size="lg" disabled={envoi}>
           {envoi ? 'Enregistrement…' : 'Enregistrer'}
         </Button>

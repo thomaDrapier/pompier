@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Encadre } from '@/components/communs'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PHRASE_VALIDATION, estSaisieJeValide } from '@/lib/validation-renforcee'
@@ -51,7 +52,9 @@ export function ConfirmationRenforcee({
         if (!ouvert) onAnnuler()
       }}
     >
-      <AlertDialogContent>
+      {/* Boîte avec un champ : placée en haut sur un téléphone, pour que le
+          clavier ne cache pas « Valider ». */}
+      <AlertDialogContent className="top-4 translate-y-0 sm:top-1/2 sm:-translate-y-1/2">
         {/* Démonté à la fermeture de la boîte : la saisie repart à vide. */}
         {affiche && <Contenu contenu={affiche} onValider={onValider} />}
       </AlertDialogContent>
@@ -75,22 +78,24 @@ function Contenu({
       <AlertDialogHeader>
         <AlertDialogTitle>{contenu.titre}</AlertDialogTitle>
         <AlertDialogDescription asChild>
-          <div className="flex flex-col gap-2">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-left">
+          <div className="flex flex-col gap-3">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-muted px-3.5 py-3">
               {contenu.elements.map((element) => (
                 <div key={element.libelle} className="contents">
                   <dt>{element.libelle}</dt>
-                  <dd className="font-medium text-foreground">{element.valeur}</dd>
+                  <dd className="font-bold text-foreground">{element.valeur}</dd>
                 </div>
               ))}
             </dl>
             {contenu.avertissements.map((avertissement) => (
-              <p key={avertissement}>{avertissement}</p>
+              <Encadre key={avertissement} type="anomalie">
+                {avertissement}
+              </Encadre>
             ))}
           </div>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor={id}>Tapez {PHRASE_VALIDATION} pour confirmer</Label>
         <Input
           id={id}

@@ -1,9 +1,10 @@
 import { Link, Outlet, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
-import { EtatLecture } from '@/components/communs'
+import { EtatLecture, MessageErreur } from '@/components/communs'
+import { SelecteurLiens } from '@/components/navigation'
+import { Page } from '@/components/Page'
 import { MESSAGES } from '@/features/admin/messages'
 import { useProfil } from '@/hooks/useProfil'
-import { cn } from '@/lib/utils'
 import { ADRESSES } from '@/routes/adresses'
 
 const ONGLETS = [
@@ -15,8 +16,8 @@ const ONGLETS = [
 
 // Enveloppe des écrans d'administration (spécifications 6.1) : garde d'accès
 // et onglets Grades, Natures, Casernes, Grille de taux (un onglet = une
-// adresse, donc le bouton « retour » fonctionne entre eux). Les onglets
-// passent à la ligne sur un écran étroit (jamais de défilement horizontal).
+// adresse, donc le bouton « retour » fonctionne entre eux). On y accède depuis
+// le profil (D-067) ; l'entrée « Profil » du menu y reste active.
 //
 // Garde : tant que le profil n'est pas lu, simple chargement (le message de
 // refus ne « clignote » jamais pour un administrateur). Un utilisateur qui
@@ -29,45 +30,30 @@ export function AdministrationLayout() {
 
   if (profil.isPending || profil.isError) {
     return (
-      <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
+      <Page titre="Administration" large>
         <EtatLecture enChargement={profil.isPending} erreur={profil.isError} />
-      </main>
+      </Page>
     )
   }
 
   if (!profil.data.estAdmin) {
     return (
-      <main className="mx-auto flex w-full max-w-xl flex-col items-start gap-4 p-4">
-        <p role="alert">{MESSAGES.accesReserve}</p>
-        <Button asChild variant="outline">
+      <Page titre="Administration">
+        <MessageErreur message={MESSAGES.accesReserve} />
+        <Button asChild variant="outline" className="self-start">
           <Link to={ADRESSES.activites}>Retour aux activités</Link>
         </Button>
-      </main>
+      </Page>
     )
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">Administration</h1>
-      <nav aria-label="Rubriques de l’administration" className="flex flex-wrap gap-1 border-b pb-2">
-        {ONGLETS.map((onglet) => {
-          const actif = pathname === onglet.adresse
-          return (
-            <Button
-              key={onglet.adresse}
-              asChild
-              variant="ghost"
-              size="sm"
-              className={cn(actif && 'bg-muted font-semibold')}
-            >
-              <Link to={onglet.adresse} aria-current={actif ? 'page' : undefined}>
-                {onglet.libelle}
-              </Link>
-            </Button>
-          )
-        })}
-      </nav>
+    <Page titre="Administration" large>
+      <SelecteurLiens
+        libelle="Rubriques de l’administration"
+        liens={ONGLETS.map((onglet) => ({ ...onglet, actif: pathname === onglet.adresse }))}
+      />
       <Outlet />
-    </main>
+    </Page>
   )
 }

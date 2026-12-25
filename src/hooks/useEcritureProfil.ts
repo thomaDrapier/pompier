@@ -8,8 +8,8 @@ import { useAuth } from '@/features/auth/useAuth'
 // caserne (écran Profil, D-057). La base refuse toute autre modification du
 // profil par un utilisateur non administrateur.
 //
-// Après l'enregistrement, le profil est relu : l'écran Profil et l'en-tête
-// (menu « Administration ») partagent la même lecture (useProfil).
+// Après l'enregistrement, le profil est relu : tous les écrans partagent la
+// même lecture (useProfil).
 export function useModifierIdentite() {
   const queryClient = useQueryClient()
   const userId = useAuth().session?.user.id

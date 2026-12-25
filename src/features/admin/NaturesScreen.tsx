@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent } from 'react'
+import { Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { CODES_TARIF_FIXE } from '@/data/conversions'
 import type { LigneNature } from '@/data/conversions'
 import { ErreurAstreinteVerrouillee, ErreurModeCalculVerrouille } from '@/data/erreurs'
@@ -11,10 +13,12 @@ import {
   ChampTexte,
   Confirmation,
   EtatLecture,
+  EtatVide,
   MessageErreur,
   MessageReussite,
   Section,
 } from '@/components/communs'
+import { EtiquetteAnomalie } from '@/components/restitutions'
 import { MESSAGES, messageErreur } from '@/features/admin/messages'
 import { lireSaisieNature, texteModeCalcul } from '@/features/admin/regles-admin'
 import type { ChampNature, ChampsNature } from '@/features/admin/regles-admin'
@@ -111,20 +115,22 @@ export function NaturesScreen() {
       <MessageErreur message={erreur} />
 
       {ajout ? (
-        <FormulaireNature
-          titre="Nouvelle nature"
-          initial={{
-            libelle: '',
-            code: '',
-            ordre: '',
-            estAstreinte: false,
-            estIntervention: false,
-            codeTarif: '',
-          }}
-          etatVerrou="libre"
-          onEnregistrer={ajouter}
-          onAnnuler={() => setAjout(false)}
-        />
+        <Card taille="grande">
+          <FormulaireNature
+            titre="Nouvelle nature"
+            initial={{
+              libelle: '',
+              code: '',
+              ordre: '',
+              estAstreinte: false,
+              estIntervention: false,
+              codeTarif: '',
+            }}
+            etatVerrou="libre"
+            onEnregistrer={ajouter}
+            onAnnuler={() => setAjout(false)}
+          />
+        </Card>
       ) : (
         <Button
           className="self-start"
@@ -134,6 +140,7 @@ export function NaturesScreen() {
             setAjout(true)
           }}
         >
+          <Plus aria-hidden="true" />
           Ajouter une nature
         </Button>
       )}
@@ -141,71 +148,77 @@ export function NaturesScreen() {
       <EtatLecture enChargement={natures.isPending} erreur={natures.isError} />
 
       {natures.data && natures.data.length === 0 && (
-        <p className="text-muted-foreground">Aucune nature.</p>
+        <EtatVide>Aucune nature.</EtatVide>
       )}
 
       {natures.data && natures.data.length > 0 && (
-        <ul aria-label="Liste des natures" className="flex flex-col gap-2">
+        <ul aria-label="Liste des natures" className="flex flex-col gap-2.5">
           {natures.data.map((nature) => {
             const mode = texteModeCalcul(nature)
             return (
-            <li key={nature.id} className="rounded-md border p-3 text-sm">
-              {enModification === nature.id ? (
-                <ModificationNature
-                  nature={nature}
-                  onTerminee={() => {
-                    setEnModification(null)
-                    setReussite(MESSAGES.natureModifiee)
-                  }}
-                  onAnnuler={() => setEnModification(null)}
-                />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium">{nature.libelle}</span>
-                    <span className="flex flex-wrap justify-end gap-1">
-                      {/* Une nature à taux fixe sans code est une anomalie (D-054). */}
-                      <Badge variant={mode.anomalie ? 'destructive' : 'outline'}>{mode.texte}</Badge>
-                      {!nature.actif && <Badge variant="secondary">Archivée</Badge>}
-                    </span>
+            <Card key={nature.id} asChild className="text-sm">
+              <li>
+                {enModification === nature.id ? (
+                  <ModificationNature
+                    nature={nature}
+                    onTerminee={() => {
+                      setEnModification(null)
+                      setReussite(MESSAGES.natureModifiee)
+                    }}
+                    onAnnuler={() => setEnModification(null)}
+                  />
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="text-base font-bold wrap-anywhere">{nature.libelle}</span>
+                      <span className="flex flex-wrap gap-1.5">
+                        {/* Une nature à taux fixe sans code est une anomalie (D-054). */}
+                        {mode.anomalie ? (
+                          <EtiquetteAnomalie>{mode.texte}</EtiquetteAnomalie>
+                        ) : (
+                          <Badge variant="outline">{mode.texte}</Badge>
+                        )}
+                        {!nature.actif && <Badge variant="secondary">Archivée</Badge>}
+                      </span>
+                      <span className="text-muted-foreground wrap-anywhere">
+                        Code : {nature.code} · Ordre : {nature.ordre}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          setAjout(false)
+                          setEnModification(nature.id)
+                        }}
+                      >
+                        Modifier
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={changerActif.isPending}
+                        onClick={() => void basculerActif(nature)}
+                      >
+                        {nature.actif ? 'Archiver' : 'Réactiver'}
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          setASupprimer(nature)
+                        }}
+                      >
+                        Supprimer
+                      </Button>
+                    </div>
                   </div>
-                  <span className="text-muted-foreground">
-                    Code : {nature.code} · Ordre : {nature.ordre}
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        setAjout(false)
-                        setEnModification(nature.id)
-                      }}
-                    >
-                      Modifier
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={changerActif.isPending}
-                      onClick={() => void basculerActif(nature)}
-                    >
-                      {nature.actif ? 'Archiver' : 'Réactiver'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        setASupprimer(nature)
-                      }}
-                    >
-                      Supprimer
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </li>
+                )}
+              </li>
+            </Card>
             )
           })}
         </ul>
@@ -216,6 +229,7 @@ export function NaturesScreen() {
         titre={MESSAGES.confirmationSuppressionNature}
         paragraphes={aSupprimer ? [aSupprimer.libelle] : []}
         action="Supprimer"
+        suppression
         onConfirmer={() => void confirmerSuppression()}
         onAnnuler={() => setASupprimer(null)}
       />
@@ -333,8 +347,8 @@ function FormulaireNature({
   }
 
   return (
-    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-3" noValidate>
-      <h3 className="font-medium">{titre}</h3>
+    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-4" noValidate>
+      <h3 className="font-bold">{titre}</h3>
       <ChampTexte
         libelle="Libellé"
         valeur={champs.libelle}
@@ -355,11 +369,11 @@ function FormulaireNature({
         erreur={erreurs.ordre}
       />
       <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
+        <div className="flex min-h-11 items-center gap-3">
           <input
             id={idCase}
             type="checkbox"
-            className="size-4"
+            className="size-6 shrink-0 accent-primary"
             checked={estAstreinte}
             disabled={!casesLibres || astreinteExclue}
             aria-describedby={
@@ -375,7 +389,7 @@ function FormulaireNature({
               setChamps((c) => ({ ...c, estAstreinte: e.target.checked, codeTarif: '' }))
             }
           />
-          <label htmlFor={idCase} className="text-sm font-medium">
+          <label htmlFor={idCase} className="flex-1 py-3 text-sm leading-5 font-semibold">
             Est une astreinte
           </label>
         </div>
@@ -383,11 +397,11 @@ function FormulaireNature({
       {/* « Est une intervention » : verrouillée comme « Est une astreinte »
           dès qu'une activité utilise la nature (D-050). */}
       <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
+        <div className="flex min-h-11 items-center gap-3">
           <input
             id={idCaseIntervention}
             type="checkbox"
-            className="size-4"
+            className="size-6 shrink-0 accent-primary"
             checked={estIntervention}
             disabled={!casesLibres || interventionExclue}
             aria-describedby={
@@ -401,7 +415,7 @@ function FormulaireNature({
               setChamps((c) => ({ ...c, estIntervention: e.target.checked, codeTarif: '' }))
             }
           />
-          <label htmlFor={idCaseIntervention} className="text-sm font-medium">
+          <label htmlFor={idCaseIntervention} className="flex-1 py-3 text-sm leading-5 font-semibold">
             Est une intervention
           </label>
         </div>

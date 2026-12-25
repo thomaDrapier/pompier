@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { MessageReussite } from '@/components/communs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,16 +32,14 @@ export function MotDePasseOublieScreen({ onRetour }: { onRetour: () => void }) {
     >
       {envoye ? (
         <div className="flex flex-col gap-4">
-          <p role="status" className="text-sm">
-            Si un compte existe, un e-mail a été envoyé
-          </p>
+          <MessageReussite message="Si un compte existe, un e-mail a été envoyé" />
           <Button type="button" variant="outline" onClick={onRetour}>
             Retour à la connexion
           </Button>
         </div>
       ) : (
         <form onSubmit={demanderLien} className="flex flex-col gap-4" noValidate>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="email-oubli">E-mail</Label>
             <Input
               id="email-oubli"

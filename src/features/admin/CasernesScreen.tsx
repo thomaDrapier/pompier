@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
+import { Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import type { LigneCaserne } from '@/data/conversions'
 import type { SaisieCaserne } from '@/data/requetes-referentiel'
 import {
@@ -8,6 +10,7 @@ import {
   ChampTexte,
   Confirmation,
   EtatLecture,
+  EtatVide,
   MessageErreur,
   MessageReussite,
   Section,
@@ -97,12 +100,14 @@ export function CasernesScreen() {
       <MessageErreur message={erreur} />
 
       {ajout ? (
-        <FormulaireCaserne
-          titre="Nouvelle caserne"
-          initial={{ libelle: '', ordre: '' }}
-          onEnregistrer={ajouter}
-          onAnnuler={() => setAjout(false)}
-        />
+        <Card taille="grande">
+          <FormulaireCaserne
+            titre="Nouvelle caserne"
+            initial={{ libelle: '', ordre: '' }}
+            onEnregistrer={ajouter}
+            onAnnuler={() => setAjout(false)}
+          />
+        </Card>
       ) : (
         <Button
           className="self-start"
@@ -112,6 +117,7 @@ export function CasernesScreen() {
             setAjout(true)
           }}
         >
+          <Plus aria-hidden="true" />
           Ajouter une caserne
         </Button>
       )}
@@ -119,61 +125,65 @@ export function CasernesScreen() {
       <EtatLecture enChargement={casernes.isPending} erreur={casernes.isError} />
 
       {casernes.data && casernes.data.length === 0 && (
-        <p className="text-muted-foreground">Aucune caserne.</p>
+        <EtatVide>Aucune caserne.</EtatVide>
       )}
 
       {casernes.data && casernes.data.length > 0 && (
-        <ul aria-label="Liste des casernes" className="flex flex-col gap-2">
+        <ul aria-label="Liste des casernes" className="flex flex-col gap-2.5">
           {casernes.data.map((caserne) => (
-            <li key={caserne.id} className="rounded-md border p-3 text-sm">
-              {enModification === caserne.id ? (
-                <FormulaireCaserne
-                  titre="Modifier la caserne"
-                  initial={{ libelle: caserne.libelle, ordre: String(caserne.ordre) }}
-                  onEnregistrer={(saisie) => enregistrerModification(caserne.id, saisie)}
-                  onAnnuler={() => setEnModification(null)}
-                />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium">{caserne.libelle}</span>
-                    {!caserne.actif && <Badge variant="secondary">Archivée</Badge>}
+            <Card key={caserne.id} asChild className="text-sm">
+              <li>
+                {enModification === caserne.id ? (
+                  <FormulaireCaserne
+                    titre="Modifier la caserne"
+                    initial={{ libelle: caserne.libelle, ordre: String(caserne.ordre) }}
+                    onEnregistrer={(saisie) => enregistrerModification(caserne.id, saisie)}
+                    onAnnuler={() => setEnModification(null)}
+                  />
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 text-base font-bold wrap-anywhere">{caserne.libelle}</span>
+                        {!caserne.actif && <Badge variant="secondary">Archivée</Badge>}
+                      </div>
+                      <span className="text-muted-foreground">Ordre : {caserne.ordre}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          setAjout(false)
+                          setEnModification(caserne.id)
+                        }}
+                      >
+                        Modifier
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={changerActif.isPending}
+                        onClick={() => void basculerActif(caserne)}
+                      >
+                        {caserne.actif ? 'Archiver' : 'Réactiver'}
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          setASupprimer(caserne)
+                        }}
+                      >
+                        Supprimer
+                      </Button>
+                    </div>
                   </div>
-                  <span className="text-muted-foreground">Ordre : {caserne.ordre}</span>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        setAjout(false)
-                        setEnModification(caserne.id)
-                      }}
-                    >
-                      Modifier
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={changerActif.isPending}
-                      onClick={() => void basculerActif(caserne)}
-                    >
-                      {caserne.actif ? 'Archiver' : 'Réactiver'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        setASupprimer(caserne)
-                      }}
-                    >
-                      Supprimer
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </li>
+                )}
+              </li>
+            </Card>
           ))}
         </ul>
       )}
@@ -183,6 +193,7 @@ export function CasernesScreen() {
         titre={MESSAGES.confirmationSuppressionCaserne}
         paragraphes={aSupprimer ? [aSupprimer.libelle] : []}
         action="Supprimer"
+        suppression
         onConfirmer={() => void confirmerSuppression()}
         onAnnuler={() => setASupprimer(null)}
       />
@@ -232,8 +243,8 @@ function FormulaireCaserne({
   }
 
   return (
-    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-3" noValidate>
-      <h3 className="font-medium">{titre}</h3>
+    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-4" noValidate>
+      <h3 className="font-bold">{titre}</h3>
       <ChampTexte
         libelle="Libellé"
         valeur={champs.libelle}

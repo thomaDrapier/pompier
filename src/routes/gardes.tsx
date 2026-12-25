@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
-import { EnTete } from '@/components/EnTete'
+import { MenuPrincipal } from '@/components/MenuPrincipal'
 import { ConnexionScreen } from '@/features/auth/ConnexionScreen'
 import { MotDePasseOublieScreen } from '@/features/auth/MotDePasseOublieScreen'
 import { NouveauMotDePasseScreen } from '@/features/auth/NouveauMotDePasseScreen'
@@ -40,21 +40,24 @@ export function Racine() {
 
 /**
  * Écrans réservés aux utilisateurs connectés. Sans session : redirection vers
- * la connexion, en retenant l'adresse demandée pour y revenir ensuite.
+ * la connexion, en retenant l'adresse demandée pour y revenir ensuite (sauf
+ * après une déconnexion volontaire, voir useDeconnexion).
  */
 export function RouteProtegee() {
-  const { session } = useAuth()
+  const { session, deconnexionVolontaire } = useAuth()
   const location = useLocation()
 
   if (!session) {
-    const etat: EtatNavigation = { depuis: `${location.pathname}${location.search}` }
+    const etat: EtatNavigation = deconnexionVolontaire
+      ? {}
+      : { depuis: `${location.pathname}${location.search}` }
     return <Navigate to={ADRESSES.connexion} replace state={etat} />
   }
 
   return (
     <>
-      <EnTete />
       <Outlet />
+      <MenuPrincipal />
     </>
   )
 }

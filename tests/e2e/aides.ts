@@ -139,6 +139,16 @@ export async function seConnecter(page: Page, email: string, motDePasse: string)
   await page.getByRole('button', { name: 'Se connecter' }).click()
 }
 
+/** Déconnexion depuis l'écran Profil, seul endroit où elle se trouve (D-067). */
+export async function seDeconnecter(page: Page): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Menu principal' })
+    .getByRole('link', { name: 'Profil' })
+    .click()
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible()
+}
+
 /**
  * Crée un compte fictif propre à un test et lui attribue le grade « Sapeur »
  * du seed depuis le 01/01/2025 : ses activités ont ainsi un tarif de base

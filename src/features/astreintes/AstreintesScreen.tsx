@@ -1,9 +1,13 @@
 import { useState } from 'react'
+import { Pencil } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { EtatLecture } from '@/components/communs'
-import { BandeauAnomalies, Depliable } from '@/components/restitutions'
+import { EtatLecture, EtatVide } from '@/components/communs'
+import { NavigationPeriode, Selecteur } from '@/components/navigation'
+import { Page } from '@/components/Page'
+import { BandeauAnomalies, Depliable, Horaires } from '@/components/restitutions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import type { LigneNature } from '@/data/conversions'
 import {
   cleMois,
@@ -18,7 +22,7 @@ import {
 import type { PartAstreinte, TotauxPeriode } from '@/engine'
 import { useReferentiel } from '@/hooks/useReferentiel'
 import { useRestitutionMois, useRestitutionSemaine } from '@/hooks/useRestitutions'
-import { formaterDate, formaterMois, formaterPlage, formaterPlageJours } from '@/lib/formats'
+import { formaterDate, formaterDuree, formaterMois, formaterPlageJours } from '@/lib/formats'
 import { texteDureesAstreinte } from '@/lib/textes'
 import { cn } from '@/lib/utils'
 import { ADRESSES } from '@/routes/adresses'
@@ -26,7 +30,15 @@ import type { EtatNavigation } from '@/routes/adresses'
 
 type Vue = 'semaine' | 'mois'
 
-// Astreintes — /astreintes (spécifications des écrans v1.3, section 8) :
+const VUES = [
+  { valeur: 'semaine', libelle: 'Semaine' },
+  { valeur: 'mois', libelle: 'Mois' },
+] as const
+
+/** Ordre des trois durées, rappelé au-dessus des listes. */
+const LEGENDE_DUREES = 'Déclarée · déduite · nette'
+
+// Astreintes — /astreintes (spécifications des écrans, section 8) :
 // durées déclarée, déduite et nette, vue Semaine (par défaut) ou Mois.
 //
 // La vue et la période sont dans l'adresse (?vue=semaine&periode=2026-W47,
@@ -75,35 +87,20 @@ export function AstreintesScreen() {
         )}`
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">Astreintes</h1>
+    <Page titre="Astreintes" fond="astreintes">
+      <Selecteur libelle="Vue" options={VUES} valeur={vue} onChange={changerVue} />
 
-      <div role="group" aria-label="Vue" className="flex gap-2">
-        {(['semaine', 'mois'] as const).map((choix) => (
-          <Button
-            key={choix}
-            variant={choix === vue ? 'default' : 'outline'}
-            size="sm"
-            aria-pressed={choix === vue}
-            onClick={() => changerVue(choix)}
-          >
-            {choix === 'semaine' ? 'Semaine' : 'Mois'}
-          </Button>
-        ))}
-      </div>
-
-      <nav aria-label="Période" className="flex items-center justify-between gap-2">
-        <Button variant="outline" onClick={() => aller(vue, decaler(cle, -1))}>
-          {vue === 'mois' ? 'Mois précédent' : 'Semaine précédente'}
-        </Button>
-        <h2 className="text-center font-medium first-letter:uppercase">{titre}</h2>
-        <Button variant="outline" onClick={() => aller(vue, decaler(cle, 1))}>
-          {vue === 'mois' ? 'Mois suivant' : 'Semaine suivante'}
-        </Button>
-      </nav>
+      <NavigationPeriode
+        libelle="Période"
+        titre={titre}
+        precedent={vue === 'mois' ? 'Mois précédent' : 'Semaine précédente'}
+        suivant={vue === 'mois' ? 'Mois suivant' : 'Semaine suivante'}
+        onPrecedent={() => aller(vue, decaler(cle, -1))}
+        onSuivant={() => aller(vue, decaler(cle, 1))}
+      />
 
       {vue === 'semaine' ? <VueSemaine cle={cle} /> : <VueMois cle={cle} />}
-    </main>
+    </Page>
   )
 }
 
@@ -111,32 +108,71 @@ function libelleNature(natures: readonly LigneNature[], natureId: string): strin
   return natures.find((nature) => nature.id === natureId)?.libelle ?? 'Nature inconnue'
 }
 
-/** Totaux de la période, détail par nature d'astreinte s'il y en a plusieurs, bandeau, période vide. */
+/**
+ * Totaux de la période : trois cartes Déclarée, Déduite et Nette (D-067), détail
+ * par nature d'astreinte s'il y en a plusieurs, bandeau, période vide.
+ *
+ * Les lecteurs d'écran reçoivent les trois durées en une seule phrase
+ * (« 14 h 00 · 1 h 30 · 12 h 30 »), plus rapide à écouter que trois cartes ; les
+ * cartes, qui répètent ces chiffres, leur sont masquées.
+ */
 function TotauxAstreintes({ totaux }: { totaux: TotauxPeriode }) {
   const natures = useReferentiel().data?.natures ?? []
+  const { dureeDeclareeMin, dureeDeduiteMin, dureeNetteMin, parNature } = totaux.astreintes
   return (
     <>
+      <section aria-label="Totaux de la période" className="flex flex-col gap-3">
+        <p className="sr-only">
+          {LEGENDE_DUREES} : {texteDureesAstreinte(totaux.astreintes)}
+        </p>
+        <div aria-hidden="true" data-slot="cartes-durees" className="grid grid-cols-3 gap-2">
+          <CarteDuree ton="blanc" libelle="Déclarée" minutes={dureeDeclareeMin} />
+          <CarteDuree ton="peche" libelle="Déduite" minutes={dureeDeduiteMin} />
+          <CarteDuree ton="violet" libelle="Nette" minutes={dureeNetteMin} />
+        </div>
+        {parNature.length > 1 && (
+          <Card className="gap-2 text-sm">
+            {parNature.map((detail) => (
+              <div key={detail.natureId} className="flex flex-wrap justify-between gap-x-3">
+                <span className="font-semibold">{libelleNature(natures, detail.natureId)}</span>
+                <span className="chiffres ml-auto text-secondary-foreground">
+                  {texteDureesAstreinte(detail)}
+                </span>
+              </div>
+            ))}
+          </Card>
+        )}
+      </section>
       {/* Seules les astreintes en chevauchement sont exclues des durées (D-035). */}
       <BandeauAnomalies
         anomalies={{ taux_manquant: 0, chevauchement_astreintes: totaux.anomalies.chevauchement_astreintes }}
       />
-      <section aria-label="Totaux de la période" className="flex flex-col gap-1 rounded-md border p-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Déclarée · déduite · nette</span>
-          <span className="font-semibold">{texteDureesAstreinte(totaux.astreintes)}</span>
-        </div>
-        {totaux.astreintes.parNature.length > 1 &&
-          totaux.astreintes.parNature.map((detail) => (
-            <div key={detail.natureId} className="flex justify-between gap-2 text-sm">
-              <span>{libelleNature(natures, detail.natureId)}</span>
-              <span>{texteDureesAstreinte(detail)}</span>
-            </div>
-          ))}
-      </section>
-      {totaux.astreintes.dureeDeclareeMin === 0 && (
-        <p className="text-muted-foreground">Aucune astreinte sur cette période.</p>
-      )}
+      {dureeDeclareeMin === 0 && <EtatVide>Aucune astreinte sur cette période.</EtatVide>}
     </>
+  )
+}
+
+function CarteDuree({
+  ton,
+  libelle,
+  minutes,
+}: {
+  ton: 'blanc' | 'peche' | 'violet'
+  libelle: string
+  minutes: number
+}) {
+  return (
+    <Card ton={ton} taille="compacte">
+      <span className="text-xs font-semibold">{libelle}</span>
+      <span className="chiffres text-lg leading-tight font-extrabold">{formaterDuree(minutes)}</span>
+    </Card>
+  )
+}
+
+/** Rappel de l'ordre des durées, au-dessus de la liste. */
+function LegendeDurees() {
+  return (
+    <p className="-mb-2 pr-1 text-right text-xs font-medium text-muted-foreground">{LEGENDE_DUREES}</p>
   )
 }
 
@@ -155,29 +191,50 @@ function VueSemaine({ cle }: { cle: string }) {
   return (
     <>
       <TotauxAstreintes totaux={semaine} />
-      <ul aria-label="Jours de la semaine" className="flex flex-col divide-y rounded-md border px-3">
+      <LegendeDurees />
+      <ul aria-label="Jours de la semaine" className="flex flex-col gap-2">
         {jours.map((jour, index) => (
-          <li key={jour.periode.cle} className="py-1">
-            <Depliable
-              libelle={<span className="first-letter:uppercase">{formaterDate(new Date(jour.periode.debut))}</span>}
-              valeur={<span className="text-sm">{texteDureesAstreinte(jour.astreintes)}</span>}
-            >
-              {astreintesParJour[index].length === 0 && (
-                <p className="text-sm text-muted-foreground">Aucune astreinte ce jour.</p>
-              )}
-              {astreintesParJour[index].map((part) => (
-                <AstreinteDuJour
-                  key={part.id}
-                  part={part}
-                  nature={libelleNature(natures, part.natureId)}
-                  retour={retour}
-                />
-              ))}
-            </Depliable>
-          </li>
+          <Card key={jour.periode.cle} asChild className="px-3.5 py-1.5">
+            <li>
+              <Depliable
+                libelle={
+                  <span className="font-bold first-letter:uppercase">
+                    {formaterDate(new Date(jour.periode.debut))}
+                  </span>
+                }
+                valeur={<Durees astreintes={jour.astreintes} />}
+              >
+                {astreintesParJour[index].length === 0 && (
+                  <p className="text-sm text-muted-foreground">Aucune astreinte ce jour.</p>
+                )}
+                {astreintesParJour[index].map((part) => (
+                  <AstreinteDuJour
+                    key={part.id}
+                    part={part}
+                    nature={libelleNature(natures, part.natureId)}
+                    retour={retour}
+                  />
+                ))}
+              </Depliable>
+            </li>
+          </Card>
         ))}
       </ul>
     </>
+  )
+}
+
+/** Les trois durées d'une ligne, plus discrètes quand il n'y a pas d'astreinte. */
+function Durees({ astreintes }: { astreintes: TotauxPeriode['astreintes'] }) {
+  return (
+    <span
+      className={cn(
+        'chiffres text-sm whitespace-nowrap',
+        astreintes.dureeDeclareeMin > 0 ? 'font-semibold' : 'text-muted-foreground',
+      )}
+    >
+      {texteDureesAstreinte(astreintes)}
+    </span>
   )
 }
 
@@ -192,22 +249,21 @@ function AstreinteDuJour({
   retour: string
 }) {
   return (
-    <div className="flex flex-col gap-1 py-1 text-sm">
-      <span className="flex flex-wrap items-baseline gap-2">
-        <span className="font-medium">{nature}</span>
-        {part.aCheval && <Badge variant="secondary">à cheval</Badge>}
+    <div className="flex flex-col gap-1 border-t border-separateur pt-2.5 text-sm">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{nature}</span>
+        {part.aCheval && <Badge variant="lavande">à cheval</Badge>}
       </span>
-      <span>{formaterPlage(new Date(part.debut), new Date(part.fin))}</span>
-      <span className="text-muted-foreground">
+      <Horaires debut={new Date(part.debut)} fin={new Date(part.fin)} />
+      <span className="chiffres text-secondary-foreground">
         Part du jour : {texteDureesAstreinte(part)}
       </span>
-      <Link
-        to={ADRESSES.activite(part.id)}
-        state={{ retour } satisfies EtatNavigation}
-        className="self-start underline"
-      >
-        Modifier l’astreinte
-      </Link>
+      <Button asChild variant="link" size="sm" className="self-start px-0">
+        <Link to={ADRESSES.activite(part.id)} state={{ retour } satisfies EtatNavigation}>
+          <Pencil aria-hidden="true" className="size-4" />
+          Modifier l’astreinte
+        </Link>
+      </Button>
     </div>
   )
 }
@@ -224,19 +280,22 @@ function VueMois({ cle }: { cle: string }) {
   return (
     <>
       <TotauxAstreintes totaux={mois} />
-      <ul aria-label="Semaines du mois" className="flex flex-col divide-y rounded-md border px-3">
+      <LegendeDurees />
+      <ul aria-label="Semaines du mois" className="flex flex-col gap-2">
         {semaines.map((semaine) => (
-          <li key={semaine.periode.cle} className="flex flex-col gap-1 py-2">
-            <span className="flex items-baseline justify-between gap-2">
-              <span>Semaine {Number(semaine.periode.cle.slice(-2))}</span>
-              <span className={cn('text-sm', semaine.astreintes.dureeDeclareeMin > 0 && 'font-medium')}>
-                {texteDureesAstreinte(semaine.astreintes)}
+          <Card key={semaine.periode.cle} asChild className="gap-0.5 px-3.5 py-3">
+            <li>
+              <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="font-bold">Semaine {Number(semaine.periode.cle.slice(-2))}</span>
+                <span className="ml-auto">
+                  <Durees astreintes={semaine.astreintes} />
+                </span>
               </span>
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {formaterPlageJours(semaine.periode.debut, semaine.periode.fin)}
-            </span>
-          </li>
+              <span className="chiffres text-[13px] text-muted-foreground">
+                {formaterPlageJours(semaine.periode.debut, semaine.periode.fin)}
+              </span>
+            </li>
+          </Card>
         ))}
       </ul>
     </>

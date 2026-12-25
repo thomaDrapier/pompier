@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
+import { Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import type { LigneGrade } from '@/data/conversions'
 import type { SaisieGrade } from '@/data/requetes-referentiel'
 import {
@@ -8,6 +10,7 @@ import {
   ChampTexte,
   Confirmation,
   EtatLecture,
+  EtatVide,
   MessageErreur,
   MessageReussite,
   Section,
@@ -97,12 +100,14 @@ export function GradesScreen() {
       <MessageErreur message={erreur} />
 
       {ajout ? (
-        <FormulaireGrade
-          titre="Nouveau grade"
-          initial={{ libelle: '', ordre: '' }}
-          onEnregistrer={ajouter}
-          onAnnuler={() => setAjout(false)}
-        />
+        <Card taille="grande">
+          <FormulaireGrade
+            titre="Nouveau grade"
+            initial={{ libelle: '', ordre: '' }}
+            onEnregistrer={ajouter}
+            onAnnuler={() => setAjout(false)}
+          />
+        </Card>
       ) : (
         <Button
           className="self-start"
@@ -112,6 +117,7 @@ export function GradesScreen() {
             setAjout(true)
           }}
         >
+          <Plus aria-hidden="true" />
           Ajouter un grade
         </Button>
       )}
@@ -119,61 +125,65 @@ export function GradesScreen() {
       <EtatLecture enChargement={grades.isPending} erreur={grades.isError} />
 
       {grades.data && grades.data.length === 0 && (
-        <p className="text-muted-foreground">Aucun grade.</p>
+        <EtatVide>Aucun grade.</EtatVide>
       )}
 
       {grades.data && grades.data.length > 0 && (
-        <ul aria-label="Liste des grades" className="flex flex-col gap-2">
+        <ul aria-label="Liste des grades" className="flex flex-col gap-2.5">
           {grades.data.map((grade) => (
-            <li key={grade.id} className="rounded-md border p-3 text-sm">
-              {enModification === grade.id ? (
-                <FormulaireGrade
-                  titre="Modifier le grade"
-                  initial={{ libelle: grade.libelle, ordre: String(grade.ordre) }}
-                  onEnregistrer={(saisie) => enregistrerModification(grade.id, saisie)}
-                  onAnnuler={() => setEnModification(null)}
-                />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium">{grade.libelle}</span>
-                    {!grade.actif && <Badge variant="secondary">Archivé</Badge>}
+            <Card key={grade.id} asChild className="text-sm">
+              <li>
+                {enModification === grade.id ? (
+                  <FormulaireGrade
+                    titre="Modifier le grade"
+                    initial={{ libelle: grade.libelle, ordre: String(grade.ordre) }}
+                    onEnregistrer={(saisie) => enregistrerModification(grade.id, saisie)}
+                    onAnnuler={() => setEnModification(null)}
+                  />
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 text-base font-bold wrap-anywhere">{grade.libelle}</span>
+                        {!grade.actif && <Badge variant="secondary">Archivé</Badge>}
+                      </div>
+                      <span className="text-muted-foreground">Ordre : {grade.ordre}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          setAjout(false)
+                          setEnModification(grade.id)
+                        }}
+                      >
+                        Modifier
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={changerActif.isPending}
+                        onClick={() => void basculerActif(grade)}
+                      >
+                        {grade.actif ? 'Archiver' : 'Réactiver'}
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          setASupprimer(grade)
+                        }}
+                      >
+                        Supprimer
+                      </Button>
+                    </div>
                   </div>
-                  <span className="text-muted-foreground">Ordre : {grade.ordre}</span>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        setAjout(false)
-                        setEnModification(grade.id)
-                      }}
-                    >
-                      Modifier
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={changerActif.isPending}
-                      onClick={() => void basculerActif(grade)}
-                    >
-                      {grade.actif ? 'Archiver' : 'Réactiver'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        setASupprimer(grade)
-                      }}
-                    >
-                      Supprimer
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </li>
+                )}
+              </li>
+            </Card>
           ))}
         </ul>
       )}
@@ -183,6 +193,7 @@ export function GradesScreen() {
         titre={MESSAGES.confirmationSuppressionGrade}
         paragraphes={aSupprimer ? [aSupprimer.libelle] : []}
         action="Supprimer"
+        suppression
         onConfirmer={() => void confirmerSuppression()}
         onAnnuler={() => setASupprimer(null)}
       />
@@ -232,8 +243,8 @@ function FormulaireGrade({
   }
 
   return (
-    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-3" noValidate>
-      <h3 className="font-medium">{titre}</h3>
+    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-4" noValidate>
+      <h3 className="font-bold">{titre}</h3>
       <ChampTexte
         libelle="Libellé"
         valeur={champs.libelle}

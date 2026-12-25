@@ -19,12 +19,12 @@ export default defineConfig({
     maskable: {
       ...minimal2023Preset.maskable,
       padding: 0,
-      resizeOptions: { background: '#171717' },
+      resizeOptions: { background: '#c2381f' },
     },
     apple: {
       ...minimal2023Preset.apple,
       padding: 0,
-      resizeOptions: { background: '#171717' },
+      resizeOptions: { background: '#c2381f' },
     },
   },
   images: ['public/logo.svg'],

@@ -1,15 +1,23 @@
 import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { Bar, BarChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { EtatLecture } from '@/components/communs'
-import { BandeauAnomalies, DetailRemuneration, MentionIndicative } from '@/components/restitutions'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Encadre, EtatLecture, EtatVide } from '@/components/communs'
+import { NavigationPeriode, Selecteur } from '@/components/navigation'
+import { Page } from '@/components/Page'
+import {
+  BandeauAnomalies,
+  CarteActivite,
+  DetailRemuneration,
+  MentionIndicative,
+} from '@/components/restitutions'
+import { Card } from '@/components/ui/card'
+import { versNature } from '@/data/conversions'
 import type { LigneNature } from '@/data/conversions'
 import { donneesGraphique } from '@/data/restitutions'
 import type { RestitutionHistorique } from '@/data/restitutions'
 import {
   CATEGORIES,
+  categorieDe,
   cleMois,
   cleSemaine,
   decalerMois,
@@ -31,7 +39,6 @@ import {
   formaterMois,
   formaterMoisCourt,
   formaterMontant,
-  formaterPlage,
   formaterPlageJours,
 } from '@/lib/formats'
 import {
@@ -40,24 +47,30 @@ import {
   texteEcart,
   texteEcartCourt,
 } from '@/lib/textes'
-import { ADRESSES, adresseRemuneration } from '@/routes/adresses'
-import type { EtatNavigation } from '@/routes/adresses'
+import { adresseRemuneration } from '@/routes/adresses'
 
 type Vue = 'semaine' | 'mois' | 'historique'
 type Mode = ModeHistorique['mode']
 
-const LIBELLES_ANOMALIE = {
-  taux_manquant: 'Taux manquant',
-  chevauchement_astreintes: 'Chevauchement d’astreintes',
-} as const
+const VUES = [
+  { valeur: 'semaine', libelle: 'Semaine' },
+  { valeur: 'mois', libelle: 'Mois' },
+  { valeur: 'historique', libelle: 'Historique' },
+] as const
 
-// Couleurs des catégories dans le graphique : variables de thème shadcn/ui,
-// sans travail graphique (D-014). Les trois teintes les plus éloignées sont
-// retenues ; la plus claire va aux « Autres activités ».
+const MODES = [
+  { valeur: 'glissant', libelle: '12 derniers mois' },
+  { valeur: 'annee', libelle: 'Année civile' },
+] as const
+
+// Couleurs des catégories dans le graphique (thème, src/index.css). Les deux
+// dernières ont moins de 3:1 de contraste avec le blanc, et se ressemblent pour
+// certains daltoniens : la séparation blanche entre les segments, la légende et
+// le tableau sous le graphique portent la même information.
 const COULEURS = {
-  astreinte: 'var(--chart-2)',
-  intervention: 'var(--chart-5)',
-  autre: 'var(--chart-1)',
+  astreinte: 'var(--graphique-astreinte)',
+  intervention: 'var(--graphique-intervention)',
+  autre: 'var(--graphique-autre)',
 } as const
 
 /** Période affichée, lue dans l'adresse ; une valeur invalide est remplacée par la période en cours. */
@@ -69,7 +82,7 @@ function lirePeriode(vue: Vue, mode: Mode, demandee: string | null, maintenant: 
   return estCleMois(demandee) ? demandee : cleMois(maintenant)
 }
 
-// Rémunération — /remuneration (spécifications des écrans v1.3, section 9) :
+// Rémunération — /remuneration (spécifications des écrans, section 9) :
 // vues Semaine, Mois (par défaut) et Historique (12 derniers mois ou année
 // civile). Vue, période et mode sont dans l'adresse
 // (?vue=mois&periode=2026-11, ?vue=historique&mode=annee&periode=2026) : le
@@ -129,50 +142,21 @@ export function RemunerationScreen() {
   }[vue]
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">Rémunération</h1>
-
-      <div role="group" aria-label="Vue" className="flex flex-wrap gap-2">
-        {(['semaine', 'mois', 'historique'] as const).map((choix) => (
-          <Button
-            key={choix}
-            variant={choix === vue ? 'default' : 'outline'}
-            size="sm"
-            aria-pressed={choix === vue}
-            onClick={() => changerVue(choix)}
-          >
-            {{ semaine: 'Semaine', mois: 'Mois', historique: 'Historique' }[choix]}
-          </Button>
-        ))}
-      </div>
+    <Page titre="Rémunération" fond="remuneration">
+      <Selecteur libelle="Vue" options={VUES} valeur={vue} onChange={changerVue} />
 
       {vue === 'historique' && (
-        <div role="group" aria-label="Mode" className="flex flex-wrap gap-2">
-          {(['glissant', 'annee'] as const).map((choix) => (
-            <Button
-              key={choix}
-              variant={choix === mode ? 'secondary' : 'ghost'}
-              size="sm"
-              aria-pressed={choix === mode}
-              onClick={() => changerMode(choix)}
-            >
-              {choix === 'glissant' ? '12 derniers mois' : 'Année civile'}
-            </Button>
-          ))}
-        </div>
+        <Selecteur libelle="Mode" options={MODES} valeur={mode} onChange={changerMode} />
       )}
 
-      <nav aria-label="Période" className="flex items-center justify-between gap-2">
-        <Button variant="outline" onClick={() => decaler(-1)}>
-          {libelles[0]}
-        </Button>
-        <h2 className="text-center font-medium first-letter:uppercase">
-          {titrePeriode(vue, mode, periode)}
-        </h2>
-        <Button variant="outline" onClick={() => decaler(1)}>
-          {libelles[1]}
-        </Button>
-      </nav>
+      <NavigationPeriode
+        libelle="Période"
+        titre={titrePeriode(vue, mode, periode)}
+        precedent={libelles[0]}
+        suivant={libelles[1]}
+        onPrecedent={() => decaler(-1)}
+        onSuivant={() => decaler(1)}
+      />
 
       {vue === 'semaine' && <VueSemaine cle={periode} />}
       {vue === 'mois' && <VueMois cle={periode} />}
@@ -181,7 +165,7 @@ export function RemunerationScreen() {
           choix={mode === 'annee' ? { mode, annee: Number(periode) } : { mode, fin: periode }}
         />
       )}
-    </main>
+    </Page>
   )
 }
 
@@ -205,13 +189,14 @@ function TotalPeriode({ totaux, children }: { totaux: TotauxPeriode; children?: 
   const aCheval = texteAstreintesAChevalMontant(totaux.aCheval.length)
   return (
     <>
-      <BandeauAnomalies anomalies={totaux.anomalies} />
-      <section aria-label="Total de la période" className="flex flex-col gap-1 rounded-md border p-3">
-        <DetailRemuneration totaux={totaux} natures={natures} libelle="Total" />
-        {children}
-        <MentionIndicative />
+      <section aria-label="Total de la période">
+        <DetailRemuneration totaux={totaux} natures={natures} ton="menthe" libelle="Total">
+          {children}
+          <MentionIndicative />
+        </DetailRemuneration>
       </section>
-      {aCheval && <p className="text-sm text-muted-foreground">{aCheval}</p>}
+      <BandeauAnomalies anomalies={totaux.anomalies} />
+      {aCheval && <Encadre type="information">{aCheval}</Encadre>}
     </>
   )
 }
@@ -227,20 +212,21 @@ function VueSemaine({ cle }: { cle: string }) {
     return <EtatLecture enChargement={restitution.enChargement} erreur={restitution.erreur !== null} />
   }
   const { semaine, activites } = restitution.donnees
+  const naturesParId = new Map(natures.map((nature) => [nature.id, nature]))
   const finSemaine = semaine.periode.fin
 
   return (
     <>
       <TotalPeriode totaux={semaine} />
       {activites.length === 0 ? (
-        <p className="text-muted-foreground">Aucune activité cette semaine.</p>
+        <EtatVide>Aucune activité cette semaine.</EtatVide>
       ) : (
-        <ul aria-label="Activités de la semaine" className="flex flex-col gap-2">
+        <ul aria-label="Activités de la semaine" className="flex flex-col gap-2.5">
           {activites.map((activite) => (
             <li key={activite.resultat.id}>
               <LigneActivite
                 activite={activite}
-                nature={natures.find((n) => n.id === activite.resultat.natureId)?.libelle ?? ''}
+                nature={naturesParId.get(activite.resultat.natureId)}
                 aCheval={activite.resultat.estAstreinte && activite.plages.declaree.fin > finSemaine}
                 retour={retour}
               />
@@ -259,33 +245,23 @@ function LigneActivite({
   retour,
 }: {
   activite: ActiviteDetaillee
-  nature: string
+  nature: LigneNature | undefined
   aCheval: boolean
   retour: string
 }) {
   const { resultat, plages } = activite
   return (
-    <Link
-      to={ADRESSES.activite(resultat.id)}
-      state={{ retour } satisfies EtatNavigation}
-      className="flex flex-col gap-1 rounded-md border p-3 text-sm hover:bg-muted"
-    >
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-medium">{nature}</span>
-        <span className="font-semibold">
-          {resultat.montantCentimes === null ? '—' : formaterMontant(resultat.montantCentimes)}
-        </span>
-      </span>
-      <span>{formaterPlage(new Date(plages.declaree.debut), new Date(plages.declaree.fin))}</span>
-      {resultat.statut !== 'ok' && (
-        <Badge variant="destructive" className="self-start">
-          {LIBELLES_ANOMALIE[resultat.statut]}
-        </Badge>
-      )}
-      {aCheval && (
-        <span className="text-muted-foreground">à cheval : montant compté sur la période de début</span>
-      )}
-    </Link>
+    <CarteActivite
+      id={resultat.id}
+      retour={retour}
+      categorie={nature ? categorieDe(versNature(nature)) : 'autre'}
+      nature={nature?.libelle ?? ''}
+      debut={new Date(plages.declaree.debut)}
+      fin={new Date(plages.declaree.fin)}
+      montantCentimes={resultat.montantCentimes}
+      statut={resultat.statut}
+      detail={aCheval ? 'à cheval : montant compté sur la période de début' : undefined}
+    />
   )
 }
 
@@ -300,19 +276,27 @@ function VueMois({ cle }: { cle: string }) {
   return (
     <>
       <TotalPeriode totaux={mois}>
-        <p className="text-sm">{texteEcart(ecart, decalerMois(cle, -1))}</p>
+        <p className="chiffres text-sm font-semibold">{texteEcart(ecart, decalerMois(cle, -1))}</p>
       </TotalPeriode>
-      <ul aria-label="Semaines du mois" className="flex flex-col divide-y rounded-md border px-3">
+      <ul aria-label="Semaines du mois" className="flex flex-col gap-2">
         {semaines.map((semaine) => (
-          <li key={semaine.periode.cle} className="flex flex-col gap-1 py-2">
-            <span className="flex items-baseline justify-between gap-2">
-              <span>Semaine {Number(semaine.periode.cle.slice(-2))}</span>
-              <span className="font-medium">{formaterMontant(semaine.montants.totalCentimes)}</span>
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {formaterPlageJours(semaine.periode.debut, semaine.periode.fin)}
-            </span>
-          </li>
+          <Card
+            key={semaine.periode.cle}
+            asChild
+            className="flex-row items-center justify-between gap-3 px-3.5 py-3"
+          >
+            <li>
+              <span className="flex min-w-0 flex-col">
+                <span className="font-bold">Semaine {Number(semaine.periode.cle.slice(-2))}</span>
+                <span className="chiffres text-[13px] text-muted-foreground">
+                  {formaterPlageJours(semaine.periode.debut, semaine.periode.fin)}
+                </span>
+              </span>
+              <span className="chiffres font-bold whitespace-nowrap">
+                {formaterMontant(semaine.montants.totalCentimes)}
+              </span>
+            </li>
+          </Card>
         ))}
       </ul>
     </>
@@ -329,16 +313,18 @@ function VueHistorique({ choix }: { choix: ModeHistorique }) {
 
   return (
     <>
-      <BandeauAnomalies anomalies={historique.anomalies} />
       {choix.mode === 'annee' && (
-        <section aria-label="Total de l’année" className="flex flex-col gap-1 rounded-md border p-3">
-          <span className="flex items-baseline justify-between gap-2">
-            <span>Total de l’année</span>
-            <span className="font-semibold">{formaterMontant(historique.totalCentimes)}</span>
-          </span>
-          <MentionIndicative />
-        </section>
+        <Card asChild ton="menthe" taille="grande" className="gap-1">
+          <section aria-label="Total de l’année">
+            <span className="font-bold">Total de l’année</span>
+            <span className="chiffres montant-principal text-foreground">
+              {formaterMontant(historique.totalCentimes)}
+            </span>
+            <MentionIndicative />
+          </section>
+        </Card>
       )}
+      <BandeauAnomalies anomalies={historique.anomalies} />
       <Graphique historique={historique} />
       <TableauHistorique historique={historique} />
     </>
@@ -347,57 +333,114 @@ function VueHistorique({ choix }: { choix: ModeHistorique }) {
 
 function Graphique({ historique }: { historique: RestitutionHistorique }) {
   const donnees = donneesGraphique(historique, formaterMoisCourt)
+  const graduations = { fontSize: 12, fill: 'var(--muted-foreground)' }
   return (
-    <figure aria-label="Rémunération par mois" className="h-64 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={donnees} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <XAxis dataKey="libelle" tick={{ fontSize: 11 }} interval={0} angle={-45} textAnchor="end" height={48} />
-          <YAxis tick={{ fontSize: 11 }} width={40} />
-          <Tooltip formatter={(valeur) => formaterMontant(Math.round(Number(valeur) * 100))} />
-          <Legend />
-          {CATEGORIES.map((categorie) => (
-            <Bar
-              key={categorie}
-              dataKey={categorie}
-              name={LIBELLES_CATEGORIES[categorie]}
-              stackId="mois"
-              fill={COULEURS[categorie]}
-              isAnimationActive={false}
+    <Card className="px-2 pb-3">
+      <figure aria-label="Rémunération par mois" className="chiffres h-72 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={donnees} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} maxBarSize={24}>
+            <CartesianGrid vertical={false} stroke="var(--separateur)" />
+            <XAxis
+              dataKey="libelle"
+              tick={graduations}
+              tickLine={false}
+              axisLine={{ stroke: 'var(--input)' }}
+              interval={0}
+              angle={-45}
+              textAnchor="end"
+              height={52}
             />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
-    </figure>
+            {/* Largeur selon les nombres affichés : un montant élevé n'est jamais coupé. */}
+            <YAxis tick={graduations} tickLine={false} axisLine={false} width="auto" />
+            <Tooltip
+              formatter={(valeur) => formaterMontant(Math.round(Number(valeur) * 100))}
+              cursor={{ fill: 'var(--separateur)' }}
+              contentStyle={{
+                borderRadius: 'var(--radius-lg)',
+                borderColor: 'var(--input)',
+                backgroundColor: 'var(--card)',
+                fontSize: 14,
+              }}
+              // Le texte garde la couleur du texte : les teintes du graphique
+              // seraient illisibles sur fond blanc.
+              itemStyle={{ color: 'var(--foreground)' }}
+              labelStyle={{ color: 'var(--muted-foreground)', fontWeight: 600 }}
+            />
+            <Legend
+              // Même ordre que les segments et que le détail des montants.
+              itemSorter={null}
+              iconType="circle"
+              iconSize={10}
+              formatter={(libelle) => (
+                <span className="text-[13px] font-medium text-secondary-foreground">{libelle}</span>
+              )}
+            />
+            {CATEGORIES.map((categorie) => (
+              <Bar
+                key={categorie}
+                dataKey={categorie}
+                name={LIBELLES_CATEGORIES[categorie]}
+                stackId="mois"
+                fill={COULEURS[categorie]}
+                // Coins arrondis et liseré blanc : sépare les segments empilés.
+                radius={5}
+                stroke="var(--card)"
+                strokeWidth={2}
+                isAnimationActive={false}
+              />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </figure>
+    </Card>
   )
 }
 
 function TableauHistorique({ historique }: { historique: RestitutionHistorique }) {
   return (
-    <table className="w-full text-sm">
-      <caption className="sr-only">Rémunération par mois</caption>
-      <thead>
-        <tr className="border-b text-left text-muted-foreground">
-          <th scope="col" className="py-1 font-normal">Mois</th>
-          <th scope="col" className="py-1 text-right font-normal">Total</th>
-          <th scope="col" className="py-1 text-right font-normal">Écart</th>
-        </tr>
-      </thead>
-      <tbody>
-        {historique.mois.map(({ cle, totaux, ecart }) => (
-          <tr key={cle} className="border-b">
-            <th scope="row" className="py-2 text-left font-normal">
-              {/* Toucher un mois : vue Mois correspondante (spécifications 9.3). */}
-              <Link to={adresseRemuneration('mois', cle)} className="capitalize underline">
-                {formaterMois(cle)}
-              </Link>
-            </th>
-            <td className="py-2 text-right">
-              {totaux === null ? '' : formaterMontant(totaux.montants.totalCentimes)}
-            </td>
-            <td className="py-2 text-right">{ecart === null ? '' : texteEcartCourt(ecart)}</td>
+    <Card className="px-3.5 py-2">
+      <table className="chiffres w-full text-sm">
+        <caption className="sr-only">Rémunération par mois</caption>
+        <thead>
+          <tr className="border-b border-separateur text-xs text-muted-foreground">
+            <th scope="col" className="py-2 text-left font-semibold">Mois</th>
+            <th scope="col" className="py-2 text-right font-semibold">Total</th>
+            <th scope="col" className="py-2 pl-3 text-right font-semibold">Écart</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {historique.mois.map(({ cle, totaux, ecart }) => (
+            <tr key={cle} className="border-b border-separateur last:border-b-0">
+              <th scope="row" className="text-left font-semibold">
+                {/* Toucher un mois : vue Mois correspondante (spécifications 9.3). */}
+                <Link
+                  to={adresseRemuneration('mois', cle)}
+                  className="flex min-h-11 items-center text-lien underline decoration-input underline-offset-4 hover:decoration-current"
+                >
+                  <span className="first-letter:uppercase">{formaterMois(cle)}</span>
+                </Link>
+              </th>
+              <td className="text-right font-bold whitespace-nowrap">
+                {totaux === null ? '' : formaterMontant(totaux.montants.totalCentimes)}
+              </td>
+              <td className="py-1 pl-3 text-right text-secondary-foreground">
+                {ecart === null ? '' : <Ecart texte={texteEcartCourt(ecart)} />}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  )
+}
+
+/** « +42,50 € (+8 %) » : sur un écran étroit, le pourcentage passe à la ligne entier. */
+function Ecart({ texte }: { texte: string }) {
+  const [montant, pourcentage] = texte.split(' (')
+  return (
+    <>
+      <span className="inline-block whitespace-nowrap">{montant}</span>{' '}
+      <span className="inline-block whitespace-nowrap">({pourcentage}</span>
+    </>
   )
 }
