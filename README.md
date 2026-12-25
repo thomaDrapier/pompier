@@ -87,7 +87,8 @@ Migrations SQL versionnées dans `supabase/migrations/` (nom horodaté généré
 section 7 du cahier des charges. La première, `…_init_schema.sql`, est la
 « migration 0001 » : 6 tables, contraintes, index, triggers et Row Level Security.
 Les migrations ne contiennent aucune donnée de référence (ni nature, ni grade, ni
-taux) : en production, le référentiel est saisi par l'administrateur.
+taux) : en production, le référentiel a été copié de la recette au J4 ; l'administrateur
+le tient ensuite à jour dans l'application.
 
 La seconde, `…_chevauchement_astreintes.sql`, ajoute le contrôle en base de la
 décision D-010 : un trigger refuse l'enregistrement d'une astreinte qui chevauche
@@ -239,7 +240,8 @@ Tout y est **fictif** :
 
 Après un `db reset`, on peut donc se connecter directement avec ces comptes sur
 http://localhost:5173. Comme le reste du seed, ils ne doivent **jamais** exister en
-production (point à traiter au J4).
+production : les workflows n'appliquent que les migrations, et `tests/ci/` échoue si
+l'un d'eux applique le seed.
 
 **Jeu de démonstration de `demo@example.com`** (section 6 du seed). Les dates sont
 calculées à partir du jour du `db reset`, en heure de Paris : il couvre les 3 mois
@@ -338,8 +340,9 @@ Routage côté navigateur avec React Router (D-013) :
 Les adresses d'activités, du profil et d'administration sont protégées : sans session,
 l'application renvoie vers `/connexion`, puis ramène à l'adresse demandée. Les
 adresses `/admin/…` affichent « Accès réservé à l'administrateur » à tout autre
-utilisateur (la base refuse de toute façon ses écritures, RLS). En recette, Cloudflare renvoie
-`index.html` pour toute adresse (`wrangler.jsonc`, D-048) ; la production fera de même (J4).
+utilisateur (la base refuse de toute façon ses écritures, RLS). En recette et en
+production, Cloudflare renvoie `index.html` pour toute adresse (`wrangler.jsonc`,
+`wrangler.production.jsonc`, D-048, D-065).
 
 ## Environnement de recette
 
@@ -352,9 +355,9 @@ après réussite de tous les contrôles.
 déroulé d'une mise à jour.
 
 > **Règle** : toute modification de `.github/workflows/recette.yml`, de
-> `wrangler.jsonc`, de `public/_headers` ou des secrets et variables du dépôt
-> s'accompagne de la mise à jour de `docs/architecture-recette.html` et de cette
-> section, dans la même branche.
+> `.github/workflows/controles.yml`, de `wrangler.jsonc`, de `public/_headers` ou des
+> secrets et variables de la recette s'accompagne de la mise à jour de
+> `docs/architecture-recette.html` et de cette section, dans la même branche.
 
 ### Trois environnements
 
@@ -362,7 +365,7 @@ déroulé d'une mise à jour.
 | --- | --- | --- | --- |
 | Local | Supabase local (Docker, `npx supabase start`) | `npm run dev` ou `npm run preview` | seed et comptes fictifs (`npx supabase db reset`) |
 | Recette | projet Supabase en ligne de recette | Cloudflare Workers : `https://spv-recette.<sous-domaine>.workers.dev` | données fictives saisies à la main, **jamais de seed** |
-| Production | à créer au J4, séparée de la recette | à créer au J4 | données réelles |
+| Production | projet Supabase en ligne de production, séparé de la recette | Cloudflare Workers : `https://spv-production.<sous-domaine>.workers.dev` (adresse provisoire) | données réelles, **jamais de seed** ; voir [Environnement de production](#environnement-de-production) |
 
 ### Chaîne de déploiement (`.github/workflows/recette.yml`)
 
@@ -373,13 +376,15 @@ documentation : `docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md
 configuration, workflow) la déclenche. Une seule exécution à la fois : une
 exécution plus récente annule celle en cours.
 
-1. **Job `controles`** (aucun secret) : `npm ci`, `npm run lint`, `npm run build`,
+1. **Job `controles`** (`.github/workflows/controles.yml`, commun avec la production ;
+   aucun secret) : `npm ci`, `npm run lint`, `npm run build`,
    `npm run test` (dont le contrôle du workflow lui-même, `tests/ci/`), Supabase
    local lancé dans le job (`npx supabase start`, puis `npx supabase db reset` pour
    le seed), `npm run test:rls`, navigateur Playwright, `npm run test:e2e`.
    L'adresse et la clé publique utilisées sont celles du Supabase local du job
    (`supabase status`).
-2. **Job `deploiement`**, seulement si `controles` réussit :
+2. **Job `deploiement`**, seulement si `controles` réussit : vérification de
+   l'empreinte du projet de recette (voir « Garde-fous » de la production),
    `supabase link` puis `supabase db push --remote` (nouvelles migrations seulement,
    jamais le seed ni de remise à zéro), `npm run build` avec l'adresse et la clé
    publique de la recette, `wrangler deploy` (Worker `spv-recette`, configuré par
@@ -389,15 +394,15 @@ exécution plus récente annule celle en cours.
 Un échec arrête la chaîne : rien n'est publié, la version précédente reste en ligne.
 L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre
 les tests). `tests/ci/workflow.test.ts` échoue si le workflow contient
-`--include-seed`, un `db reset` distant, un secret dans le job `controles` ou une
-valeur de clé en clair.
+`--include-seed`, un `db reset` distant, un secret dans le job `controles`, un secret
+d'un autre environnement ou une valeur de clé en clair.
 
 **Cache** (`public/_headers`, copié dans `dist/`) : `index.html`, le service worker
 (`sw.js`, `workbox-*.js`, `registerSW.js`) et le manifeste sont servis en
 `no-cache` (le navigateur revérifie à chaque fois) ; les fichiers de `assets/`, dont
 le nom change à chaque version, sont gardés un an.
 
-### Secrets et variables du dépôt GitHub
+### Secrets et variables de la recette (dépôt GitHub)
 
 Créés par le porteur dans **Settings** > **Secrets and variables** > **Actions**.
 Les valeurs ne figurent nulle part dans le dépôt.
@@ -470,6 +475,103 @@ affiche des erreurs de connexion et le job `deploiement` échoue à `supabase li
 **Actions** > **Recette** : chaque exécution montre les deux jobs. En cas d'échec
 des tests de parcours, le rapport Playwright est joint à l'exécution
 (`rapport-playwright`, conservé 7 jours).
+
+## Environnement de production
+
+Décision D-065. La production n'est publiée **que** par une étiquette de version posée
+par le porteur sur un commit de `main`, après vérification sur la recette. Une fusion
+dans `main` ne publie que la recette. Claude Code ne pose jamais d'étiquette.
+
+Adresse provisoire : https://spv-production.drapierthomas-ozanam.workers.dev.
+
+### Chaîne de publication (`.github/workflows/production.yml`)
+
+Déclenchée uniquement par une étiquette `v*` poussée ; pas de lancement manuel.
+
+1. **Job `etiquette`** : refuse l'étiquette si son commit n'est pas dans `main`, si elle
+   ne correspond pas à la version de `package.json` précédée de `v`, ou si elle n'a pas
+   la forme `vX.Y.Z` ou `vX.Y.Z-beta.N`.
+2. **Job `controles`** : exactement ceux de la recette (`controles.yml`), sans secret.
+3. **Job `deploiement`**, seulement si `controles` réussit : vérification de la cible,
+   `supabase link`, `supabase db push --remote` (nouvelles migrations seulement, jamais
+   le seed), `npm run build` avec l'adresse et la clé publique de la production,
+   `wrangler deploy --config wrangler.production.jsonc`.
+
+Une publication en cours n'est jamais annulée par une autre. Si plusieurs étiquettes
+sont posées pendant ce temps, GitHub ne garde en attente que la plus récente.
+
+**Garde-fous** (`scripts/ci/gardes-production.ts`, testés par
+`tests/ci/production.test.ts`) : avant toute écriture, le job s'arrête si une valeur est
+vide, si la référence ou l'adresse est celle de la recette, si l'adresse ne correspond
+pas à la référence, ou si une clé secrète a été saisie à la place de la clé publique.
+La recette est reconnue par une empreinte (SHA-256) de sa référence : si le projet
+Supabase de recette est recréé, le workflow de recette s'arrête et demande de mettre à
+jour `EMPREINTE_RECETTE`. Nouvelle empreinte, dans Git Bash :
+
+```bash
+printf %s "<référence du projet de recette>" | sha256sum
+```
+
+### Secrets et variables de la production
+
+À saisir par le porteur dans **Settings** > **Secrets and variables** > **Actions** du
+dépôt GitHub. Les noms sont distincts de ceux de la recette.
+
+| Nom | Type | Où trouver la valeur |
+| --- | --- | --- |
+| `PROD_SUPABASE_PROJECT_REF` | secret | Supabase, projet de production : **Project Settings** > **General** > identifiant du projet (20 lettres) |
+| `PROD_SUPABASE_DB_PASSWORD` | secret | mot de passe de la base, choisi à la création du projet ; s'il est perdu, **Project Settings** > **Database** > **Reset database password** |
+| `PROD_VITE_SUPABASE_URL` | variable (publique) | `https://<identifiant du projet>.supabase.co`, sans `/` final |
+| `PROD_VITE_SUPABASE_ANON_KEY` | variable (publique) | **Project Settings** > **API Keys** > clé **publishable** (`sb_publishable_…`), jamais la clé secrète |
+
+`SUPABASE_ACCESS_TOKEN`, `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` sont communs
+à la recette et à la production. Une fuite de l'un des deux jetons toucherait donc aussi
+la production : le révoquer aussitôt.
+
+### Publier une version
+
+1. **Version** : elle est changée dans la branche de la tâche (Claude Code), par
+   `npm version 1.0.0-beta.2 --no-git-tag-version`, puis fusionnée dans `main`.
+2. **Recette** : attendre la fin du workflow **Recette**, puis vérifier l'application à
+   l'adresse de recette (la version est affichée dans **Profil**).
+3. **Étiquette** (porteur), sur le dernier commit de `main` :
+
+   ```bash
+   git switch main
+   git pull
+   git tag -a v1.0.0-beta.1 -m "Version 1.0.0-beta.1"
+   git push origin v1.0.0-beta.1
+   ```
+
+4. **Suivi** : **Actions** > **Production**. En cas d'échec, rien n'est publié et la
+   version précédente reste en ligne ; le message d'erreur est affiché en tête de
+   l'exécution.
+5. **Vérification** : ouvrir l'adresse de production et contrôler la version dans
+   **Profil**. Un téléphone déjà installé l'affiche à la réouverture suivante.
+
+**Étiquette refusée ou publication en échec** : si la cause est extérieure au code
+(secret manquant, service indisponible), la corriger puis **Re-run failed jobs** dans
+l'exécution. Si le code doit changer, fusionner la correction avec un nouveau numéro de
+version et poser une nouvelle étiquette. Ne jamais déplacer ni réutiliser une étiquette
+déjà publiée.
+
+### Revenir à une version précédente
+
+> **Les migrations ne sont pas annulées.** Revenir en arrière ne change que l'interface :
+> la base garde son schéma et ses données. Avant de revenir en arrière, vérifier que
+> l'ancienne interface fonctionne avec la base actuelle. Une migration fautive se corrige
+> par une nouvelle migration, jamais en modifiant ou en supprimant l'ancienne.
+
+1. **Tout de suite** (interface seulement) : tableau de bord Cloudflare > **Workers &
+   Pages** > `spv-production` > **Deployments** > menu **⋯** de la version voulue >
+   **Rollback**. Les téléphones reçoivent l'ancienne version à la réouverture suivante.
+2. **Durablement** : dans une branche, annuler le changement fautif (`git revert`),
+   donner un **nouveau** numéro de version, fusionner, vérifier sur la recette, puis
+   poser la nouvelle étiquette. Sans cette étape, la prochaine publication remettrait le
+   changement fautif en ligne.
+
+Relancer l'ancienne exécution du workflow ne convient pas : dès qu'une migration a été
+ajoutée depuis, `supabase db push` refuse un dépôt plus ancien que la base.
 
 ## Sauvegarde et restauration
 

@@ -8,7 +8,8 @@
 <!--
   Page autonome (aucune ressource externe), à ouvrir directement dans un navigateur.
   Non publiée sur Cloudflare : elle n'est ni dans public/ ni dans dist/.
-  À METTRE À JOUR à chaque modification de .github/workflows/recette.yml,
+  À METTRE À JOUR à chaque modification de .github/workflows/recette.yml, de
+  .github/workflows/controles.yml (contrôles communs avec la production, D-066),
   de wrangler.jsonc, de public/_headers ou des secrets et variables du dépôt.
   AUCUNE valeur réelle : uniquement des noms et des exemples fictifs.
 -->
@@ -254,7 +255,7 @@ footer { color: var(--texte-2); font-size: .85rem; }
 <header class="entete">
   <div>
     <h1>Architecture de l'environnement de recette</h1>
-    <p>Comment une modification fusionnée dans <code>main</code> arrive sur le téléphone : briques, requêtes, secrets (par leur nom seulement) et ce qui protège les données. Décision <span style="white-space: nowrap">D-048</span>.</p>
+    <p>Comment une modification fusionnée dans <code>main</code> arrive sur le téléphone : briques, requêtes, secrets (par leur nom seulement) et ce qui protège les données. Décision <span style="white-space: nowrap">D-048</span>. La production a son propre workflow, lancé par une étiquette de version (<span style="white-space: nowrap">D-065</span>) : il est décrit dans le README, « Environnement de production ».</p>
   </div>
   <div class="theme" role="group" aria-label="Thème">
     <button type="button" data-theme-choix="auto" aria-pressed="true">Auto</button>
@@ -328,7 +329,7 @@ footer { color: var(--texte-2); font-size: .85rem; }
 </section>
 
 <footer>
-  <p>Source : <code>.github/workflows/recette.yml</code>, <code>wrangler.jsonc</code>, <code>public/_headers</code>, <code>vite.config.ts</code>, README (« Environnement de recette »). À tenir à jour à chaque modification de ces fichiers ou des secrets du dépôt.</p>
+  <p>Source : <code>.github/workflows/recette.yml</code>, <code>.github/workflows/controles.yml</code>, <code>wrangler.jsonc</code>, <code>public/_headers</code>, <code>vite.config.ts</code>, README (« Environnement de recette »). À tenir à jour à chaque modification de ces fichiers ou des secrets du dépôt.</p>
 </footer>
 </div>
 
@@ -344,20 +345,20 @@ const NOEUDS = [
   { id: "actions", type: "groupe", classe: "c-github", x: 235, y: 20, l: 320, h: 515,
     titre: "GitHub Actions", sous: "workflow .github/workflows/recette.yml",
     role: "Exécute la chaîne de recette sur des machines virtuelles de GitHub, jetées après chaque exécution. Déclenchée par une mise à jour de main qui ne touche pas que de la documentation (D-052), ou à la main (onglet Actions › Recette › Run workflow). Une seule exécution à la fois : la plus récente annule celle en cours.",
-    qui: "Claude Code (fichier recette.yml), sur la consigne validée par le porteur (D-048).",
-    contenu: "Deux jobs : « controles » puis « deploiement ». Permissions du jeton GitHub limitées à la lecture du dépôt (permissions: contents: read)." },
+    qui: "Claude Code (fichiers recette.yml et controles.yml), sur la consigne validée par le porteur (D-048).",
+    contenu: "Deux jobs : « controles » (fichier controles.yml, commun avec la production, D-066) puis « deploiement ». Permissions du jeton GitHub limitées à la lecture du dépôt (permissions: contents: read)." },
   { id: "controles", type: "groupe", classe: "c-job", x: 255, y: 72, l: 280, h: 218,
     titre: "Job « controles »", sous: "aucun secret",
     lignes: ["lint · build · tests unitaires", "tests RLS · tests de parcours"],
     role: "Vérifie la version avant tout déploiement (contrôles de D-025). S'il échoue, rien n'est publié.",
     qui: "Claude Code (workflow) ; GitHub fournit la machine (ubuntu-latest).",
-    contenu: "npm ci, npm run lint, npm run build, npm run test (dont tests/ci/workflow.test.ts, qui contrôle le workflow lui-même), puis Supabase local, npm run test:rls, navigateur Playwright et npm run test:e2e. Ne reçoit AUCUN secret ni variable du dépôt. En cas d'échec des parcours, le rapport Playwright est joint à l'exécution (7 jours)." },
+    contenu: "npm ci, npm run lint, npm run build, npm run test (dont tests/ci/, qui contrôle les workflows eux-mêmes), puis Supabase local, npm run test:rls, navigateur Playwright et npm run test:e2e. Ne reçoit AUCUN secret ni variable du dépôt. En cas d'échec des parcours, le rapport Playwright est joint à l'exécution (7 jours)." },
   { id: "deploiement", type: "groupe", classe: "c-job", x: 255, y: 350, l: 280, h: 170,
     titre: "Job « deploiement »", sous: "needs: controles",
     lignes: ["supabase link · db push", "build (recette) · wrangler deploy"],
     role: "Applique les nouvelles migrations à la base de recette puis publie l'interface sur Cloudflare. Ne démarre que si « controles » a réussi.",
     qui: "Claude Code (workflow) ; secrets et variables créés par le porteur.",
-    contenu: "supabase link, supabase db push --remote (jamais --include-seed, jamais de db reset distant), npm run build avec VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY, npx wrangler deploy. Seul job qui reçoit des secrets, chacun limité à l'étape qui en a besoin." },
+    contenu: "Vérification de l'empreinte du projet de recette (D-066), supabase link, supabase db push --remote (jamais --include-seed, jamais de db reset distant), npm run build avec VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY, npx wrangler deploy. Seul job qui reçoit des secrets, chacun limité à l'étape qui en a besoin." },
   { id: "supabase", type: "groupe", classe: "c-supabase", x: 600, y: 20, l: 300, h: 330,
     titre: "Supabase de recette", sous: "https://xxxx.supabase.co",
     role: "Base de données, authentification et API de l'environnement de recette (projet en ligne, offre gratuite).",
@@ -378,7 +379,7 @@ const NOEUDS = [
     titre: "Dépôt GitHub", sous: "branche main",
     role: "Source de vérité du code et de la documentation. Toute mise à jour de main déclenche la chaîne de recette, sauf si elle ne touche que de la documentation (docs/**, fichiers *.md, D-052).",
     qui: "Le porteur (dépôt, secrets et variables) ; Claude Code (branches, fusions).",
-    contenu: "Code, migrations SQL (supabase/migrations), workflow (.github/workflows/recette.yml), wrangler.jsonc, public/_headers. Les secrets et variables sont rangés dans les réglages du dépôt, pas dans les fichiers." },
+    contenu: "Code, migrations SQL (supabase/migrations), workflows (.github/workflows/recette.yml et controles.yml), wrangler.jsonc, public/_headers. Les secrets et variables sont rangés dans les réglages du dépôt, pas dans les fichiers." },
   { id: "local", type: "boite", classe: "c-local", x: 270, y: 196, l: 250, h: 72,
     titre: "Supabase local du job", sous: "Docker · jeté à la fin du job",
     role: "Base jetable sur laquelle tournent les tests RLS et de parcours, comme sur le poste de développement.",
@@ -454,10 +455,10 @@ const FLUX = [
   { id: "f5", n: 5, de: "deploiement", vers: "supabase", d: "M535,400 H560 V45 H600", b: [560, 150],
     titre: "Lien avec le projet de recette",
     quand: "Début du job « deploiement ».",
-    outil: "npx supabase link --project-ref …",
+    outil: "node scripts/ci/gardes-production.ts recette (empreinte du projet), puis npx supabase link --project-ref …",
     protocole: "HTTPS vers l'API de gestion de Supabase",
     cle: "SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_DB_PASSWORD (secrets)",
-    protection: "Jeton d'accès personnel stocké en secret GitHub, masqué dans les journaux, donné à cette seule étape ; jeton à portée limitée si le compte le permet." },
+    protection: "L'empreinte permet au workflow de production de refuser la recette sans lire ses secrets (D-066) : si le projet de recette est recréé, le job s'arrête et demande de la mettre à jour. Jeton d'accès personnel stocké en secret GitHub, masqué dans les journaux, donné à cette seule étape ; jeton à portée limitée si le compte le permet." },
   { id: "f6", n: 6, de: "deploiement", vers: "base", d: "M535,450 H582 V294 H620", b: [582, 380],
     titre: "Application des migrations",
     quand: "Après le lien, à chaque déploiement (seules les migrations nouvelles sont appliquées).",
@@ -518,10 +519,10 @@ const FLUX = [
 
 const SECRETS = [
   { nom: "SUPABASE_ACCESS_TOKEN", nature: "secret",
-    sert: "Jeton d'accès personnel au compte Supabase : autorise supabase link et supabase db push.",
+    sert: "Jeton d'accès personnel au compte Supabase : autorise supabase link et supabase db push. Commun avec la production (D-065).",
     par: "Job « deploiement » (étapes lien et migrations)",
     stocke: "Secret du dépôt GitHub",
-    fuite: "Accès à la gestion des projets du compte Supabase (schéma, réglages, clés). Le révoquer immédiatement.",
+    fuite: "Accès à la gestion des projets du compte Supabase, production comprise (schéma, réglages, clés). Le révoquer immédiatement.",
     renouveler: "Supabase › Account › Access Tokens : générer un nouveau jeton, remplacer le secret, révoquer l'ancien." },
   { nom: "SUPABASE_DB_PASSWORD", nature: "secret",
     sert: "Mot de passe de la base de recette, pour appliquer les migrations.",
@@ -531,18 +532,18 @@ const SECRETS = [
     renouveler: "Supabase › Project Settings › Database › Reset database password, puis remplacer le secret." },
   { nom: "SUPABASE_PROJECT_REF", nature: "secret",
     sert: "Identifiant du projet Supabase de recette, pour supabase link.",
-    par: "Job « deploiement » (lien)",
+    par: "Job « deploiement » (empreinte et lien)",
     stocke: "Secret du dépôt GitHub (par prudence)",
     fuite: "Aucun accès à lui seul : il figure déjà dans l'adresse de l'API (https://xxxx.supabase.co).",
     renouveler: "Sans objet (lié au projet) ; à changer seulement si un nouveau projet est créé." },
   { nom: "CLOUDFLARE_API_TOKEN", nature: "secret",
-    sert: "Jeton API Cloudflare limité à la publication de Workers.",
+    sert: "Jeton API Cloudflare limité à la publication de Workers. Commun avec la production (D-065).",
     par: "Job « deploiement » (publication)",
     stocke: "Secret du dépôt GitHub",
-    fuite: "Publication d'une autre interface à l'adresse de recette (page piégée pouvant capter des mots de passe). Le révoquer immédiatement.",
+    fuite: "Publication d'une autre interface à l'adresse de recette ou de production (page piégée pouvant capter des mots de passe). Le révoquer immédiatement.",
     renouveler: "Cloudflare › My Profile › API Tokens : Roll (ou nouveau jeton « Edit Cloudflare Workers »), remplacer le secret." },
   { nom: "CLOUDFLARE_ACCOUNT_ID", nature: "secret",
-    sert: "Identifiant du compte Cloudflare où publier le Worker.",
+    sert: "Identifiant du compte Cloudflare où publier le Worker. Commun avec la production (D-065).",
     par: "Job « deploiement » (publication)",
     stocke: "Secret du dépôt GitHub (par prudence)",
     fuite: "Aucun accès à lui seul.",
@@ -574,7 +575,7 @@ const ETAPES_COMMUNES = [
   { titre: "Déclenchement du workflow", noeuds: ["depot", "actions", "controles"], flux: ["f2"],
     texte: "GitHub détecte la mise à jour de main et lance le workflow « Recette », sauf si seule la documentation a changé (D-052) : rien n'est alors relancé ni publié. Une exécution plus ancienne encore en cours est annulée." },
   { titre: "Contrôles sans base", noeuds: ["controles"], flux: [],
-    texte: "Job « controles », sans aucun secret : npm ci, lint, build, tests unitaires (dont le contrôle du workflow lui-même)." },
+    texte: "Job « controles », sans aucun secret : npm ci, lint, build, tests unitaires (dont le contrôle des workflows eux-mêmes)." },
   { titre: "Tests contre le Supabase local", noeuds: ["controles", "local"], flux: ["f3"],
     texte: "Supabase local démarré dans le job, base recréée avec le seed (db reset), puis tests RLS et tests de parcours Playwright, en format ordinateur et téléphone." },
 ];
@@ -582,7 +583,7 @@ const ETAPES_REUSSITE = [
   { titre: "Contrôles réussis", noeuds: ["controles", "deploiement"], flux: ["f4"],
     texte: "Tout est vert : le job « deploiement » démarre (needs: controles). Le Supabase local et sa machine sont détruits." },
   { titre: "Lien avec la recette", noeuds: ["deploiement", "supabase"], flux: ["f5"],
-    texte: "supabase link avec SUPABASE_ACCESS_TOKEN et SUPABASE_PROJECT_REF : la CLI vise le projet de recette." },
+    texte: "Vérification de l'empreinte du projet de recette (D-066), puis supabase link avec SUPABASE_ACCESS_TOKEN et SUPABASE_PROJECT_REF : la CLI vise le projet de recette." },
   { titre: "Migrations", noeuds: ["deploiement", "base"], flux: ["f6"],
     texte: "supabase db push --remote avec SUPABASE_DB_PASSWORD : seules les nouvelles migrations sont appliquées. Jamais le seed, jamais de remise à zéro." },
   { titre: "Compilation pour la recette", noeuds: ["deploiement"], flux: [],

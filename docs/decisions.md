@@ -846,3 +846,30 @@
   4. En début de conversation, si le porteur a transmis une instruction, Claude Code lit docs/avancement.md puis la réalise. Sans instruction, il résume l'état du projet et attend.
 - **Conséquences** : modifie D-007 (dernier point de la décision, pour Claude Code) ; cahier des charges v1.30 (sections 12.1, 12.3 et 13) ; CLAUDE.md. Aucun impact sur le code.
 - **Statut** : intégrée au cahier des charges v1.30
+
+## D-065 — Publication de la production par étiquette de version
+- **Date** : 25/12/2026
+- **Origine** : projet Claude
+- **Contexte** : J4. D-048 prévoit une production séparée de la recette, sans dire quand elle est publiée. Claude Code fusionne seul dans `main` (D-025, D-064).
+- **Décision** :
+  1. La production n'est publiée que par une étiquette de version `vX.Y.Z` (ou `vX.Y.Z-beta.N`) posée par le porteur sur un commit de `main`, après vérification sur la recette. Une fusion dans `main` ne publie que la recette. Claude Code ne pose jamais d'étiquette de version.
+  2. L'étiquette correspond à la version de `package.json`, affichée dans le Profil.
+  3. Les contrôles de D-025 sont rejoués avant la publication ; les migrations sont appliquées par le workflow, jamais le seed.
+  4. La production a son Worker (`spv-production`), sa base et ses propres secrets, aux noms distincts de ceux de la recette.
+  5. Adresse provisoire en `workers.dev`, en attendant la décision sur le nom de domaine.
+- **Conséquences** : complète D-048 ; `production.yml`, `wrangler.production.jsonc`, `tests/ci/` ; cahier des charges v1.31 (sections 6.3, 12.3 et 13) ; CLAUDE.md ; README.
+- **Statut** : intégrée au cahier des charges v1.31
+
+## D-066 — Choix techniques de la publication en production
+- **Date** : 25/12/2026
+- **Origine** : Claude Code
+- **Contexte** : application de D-065 (branche `feat/j4-1-production`).
+- **Décision** :
+  1. Contrôles mutualisés : le job `controles` de la recette est déplacé sans changement dans `.github/workflows/controles.yml` (`workflow_call`), appelé par `recette.yml` et `production.yml`. Une version passe donc les mêmes contrôles en recette et en production, et chaque publication de la recette vérifie aussi ce fichier. Option écartée : recopier le job dans `production.yml`, au risque que les deux copies divergent.
+  2. Gardes dans un script testé, `scripts/ci/gardes-production.ts`, exécuté par Node seul avant `npm ci` : `etiquette` (forme de D-065, version de `package.json`, commit présent dans `main`), `cible` (valeurs vides, recette, adresse et référence qui ne correspondent pas) et `recette`. Option écartée : des commandes shell dans le workflow, que les tests ne pourraient pas exécuter.
+  3. La recette est reconnue par l'empreinte SHA-256 de sa référence, écrite dans ce script. Le workflow de production refuse ainsi la recette sans lire aucun de ses secrets ni variables. Le workflow de recette vérifie à chaque publication que l'empreinte est à jour ; si le projet de recette est recréé, il s'arrête et demande de la mettre à jour.
+  4. Garde ajoutée : la publication est refusée si `PROD_VITE_SUPABASE_ANON_KEY` contient une clé secrète, qui serait sinon publiée dans l'interface.
+  5. `concurrency` (groupe `production`, `cancel-in-progress: false`) : une publication en cours n'est jamais annulée. Si plusieurs étiquettes attendent, GitHub ne garde que la plus récente en attente.
+  6. Les références de secrets et de variables sont contrôlées par liste autorisée, propre à chaque workflow (`tests/ci/verifier-workflow.ts`) : tout autre nom fait échouer les tests.
+- **Conséquences** : `.github/workflows/controles.yml`, `.github/workflows/recette.yml`, `.github/workflows/production.yml`, `scripts/ci/`, `tests/ci/`, `tsconfig.tests.json`, `docs/architecture-recette.html`, README. Aucun impact métier.
+- **Statut** : validée
