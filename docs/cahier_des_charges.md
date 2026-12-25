@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.28 |
-| **Date** | 11/12/2026 |
+| **Version** | 1.29 |
+| **Date** | 25/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
 | **Destinataire** | Projet de développement (projet Claude et Claude Code) |
@@ -345,7 +345,7 @@ flowchart TB
 ### 6.3 Environnement de développement
 
 - **Poste de développement :** VS Code avec l'extension Claude Code, Node.js en version LTS (22 ou 24), Git, Docker Desktop.
-- **Supabase local :** la CLI Supabase est installée comme dépendance de développement du projet (npm), ce qui fige sa version. Elle lance dans Docker PostgreSQL, l'authentification, l'API, le Studio (interface web d'administration de la base) et une boîte mail de test (Mailpit) qui reçoit les e-mails de réinitialisation de mot de passe.
+- **Supabase local :** la CLI Supabase est installée comme dépendance de développement du projet (npm), ce qui fige sa version. Elle lance dans Docker PostgreSQL, l'authentification, l'API, le Studio (interface web d'administration de la base) et une boîte mail de test (Mailpit) qui reçoit les e-mails de réinitialisation de mot de passe. Il n'accorde aucun droit par défaut aux nouvelles tables (D-062).
 - **Variables d'environnement :** `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` dans `.env.local` (non versionné, voir section 5).
 - **Test de la PWA :** le service worker n'est actif qu'après une compilation de production (`npm run build` puis `npm run preview`). L'installation sur smartphone exige le HTTPS : elle se teste sur l'environnement de recette (D-048, section 11).
 - **Dépôt :** l'application est à la racine du dépôt Git `pompier`, sans sous-dossier ni dépôt imbriqué.
@@ -461,7 +461,7 @@ erDiagram
 
 **Contraintes :** fin > début ; unicité des tarifs de base sur (grade, date d'effet) et des coefficients sur (code, date d'effet) (D-041) ; code d'un coefficient parmi A, B, C, D et ASTREINTE ; code de tarif d'une nature parmi A, B, C et D, absent pour une astreinte ou une intervention (D-041) ; unicité du code des natures, sans distinction de casse ; unicité du libellé des grades, sans distinction de casse (D-024) ; unicité du libellé des natures, sans distinction de casse (D-026) ; tarif de base et coefficient positifs ou nuls (D-027, D-041) ; unicité de la date d'effet dans l'historique de grades d'un utilisateur (D-028) ; une nature n'est pas à la fois astreinte et intervention (D-032) ; unicité du libellé des casernes sans distinction de casse ; clé étrangère `profiles.caserne_id` en mode restrict (D-057) ; index sur (user_id, début).
 
-**Sécurité (Row Level Security) :** un utilisateur ne lit et n'écrit que ses lignes dans `activities` et `user_grade_history` ; le référentiel (dont `grade_base_rates`, `tarif_coefficients` et `casernes`) est en lecture seule pour tout utilisateur connecté, sans aucun droit pour un visiteur non connecté (D-009) ; son écriture est réservée à l'administrateur. Un utilisateur ne modifie dans `profiles` que ses propres nom, prénom et caserne, jamais son rôle ni son statut actif (D-057).
+**Sécurité (Row Level Security) :** un utilisateur ne lit et n'écrit que ses lignes dans `activities` et `user_grade_history` ; le référentiel (dont `grade_base_rates`, `tarif_coefficients` et `casernes`) est en lecture seule pour tout utilisateur connecté, sans aucun droit pour un visiteur non connecté (D-009) ; son écriture est réservée à l'administrateur. Un utilisateur ne modifie dans `profiles` que ses propres nom, prénom et caserne, jamais son rôle ni son statut actif (D-057). Les droits sur les tables sont accordés explicitement par les migrations, jamais hérités des réglages par défaut de Supabase ; aucun utilisateur de l'application ne peut vider une table (`TRUNCATE`) (D-062).
 
 Les montants et durées nettes sont calculés, pas stockés, afin de rester cohérents après toute modification de saisie. Les dates d'effet protègent l'historique.
 
@@ -576,7 +576,7 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 - Fournir du code complet (jamais de « ... »), le chemin de chaque fichier et la façon de le tester.
 - Écrire le code en TypeScript strict, commenté en français pour les règles métier.
 - Ne jamais coder en dur un taux de rémunération : tout passe par le référentiel unique, modifiable par l'administrateur seul. Ne jamais inventer un taux ni une règle du SDIS.
-- Migrations SQL versionnées dans `supabase/migrations/`, en respectant les noms de tables et de colonnes de la section 7.
+- Migrations SQL versionnées dans `supabase/migrations/`, en respectant les noms de tables et de colonnes de la section 7. Toute migration qui crée une table accorde explicitement les droits du rôle `authenticated`, sans `TRUNCATE`, active la RLS et retire les droits du rôle `anon` (D-062).
 - Documenter dans un fichier README les décisions d'architecture, l'installation locale, la procédure de sauvegarde et de restauration, et la procédure de migration de la base.
 - Le présent cahier des charges fait foi pour les règles métier et le modèle de données ; le document « Spécifications des écrans » fait foi pour l'interface ; le journal des décisions les complète.
 - Signaler toute ambiguïté ou contradiction plutôt que de la trancher silencieusement, en s'appuyant sur la section 11 ; si une information métier manque, poser une seule question à la fois. Claude Code ne prend jamais seul une décision métier.
@@ -614,3 +614,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.26 | 08/12/2026 | Intégration des décisions D-050 (verrou de « est une intervention » et du code de tarif dès qu'une activité utilise la nature) et D-051 (natures à taux fixe au centième d'heure). Sections 3.3 et 3.5 mises à jour. Intégration de la décision D-052 (filtre de chemins du workflow de recette ; une seule branche et une seule fusion par instruction) : sections 12.2 et 12.3 mises à jour ; sections 6.3 et 9 mises en cohérence avec D-051 et D-052. |
 | 1.27 | 11/12/2026 | Intégration des décisions D-054 (code de tarif obligatoire pour une nature à taux fixe), D-055 (validation renforcée des tarifs de base et des coefficients), D-056 (un seul grade visible, changement et correction) et D-057 (écran Profil, casernes, aucun coefficient affiché à l'agent). Sections 3.3, 3.5, 3.6, 3.7, 7 et 8 mises à jour. |
 | 1.28 | 11/12/2026 | Intégration des décisions D-059 (durée réelle des interventions sur l'Accueil) et D-060 (une seule nature d'intervention, suppression du filtre « Interventions »). Coefficient ASTREINTE de 0,09 confirmé par le porteur. Sections 3.3, 3.6, 3.8, 8 et 11 mises à jour. |
+| 1.29 | 25/12/2026 | Intégration de la décision D-062 : droits sur les tables accordés explicitement par les migrations, `TRUNCATE` retiré aux utilisateurs connectés, aucun droit par défaut en local. Sections 6.3, 7 et 12.3 mises à jour. |
