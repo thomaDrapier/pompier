@@ -87,7 +87,7 @@
   - En fin de séance sans décision, le projet Claude fournit le bloc « État actuel » à jour, transmis à Claude Code.
   - Toute nouvelle conversation commence par la lecture de « État actuel » puis de la fin du journal, résume au porteur où en est le projet et attend son accord avant de continuer.
 - **Conséquences** : complète D-005 sans la remplacer. Cahier des charges v1.4 (sections 6.3 et 12), CLAUDE.md, instructions du projet Claude.
-- **Statut** : intégrée au cahier des charges v1.4
+- **Statut** : intégrée au cahier des charges v1.4 ; modifiée par D-064 (accord en début de conversation, pour Claude Code)
 
 ## D-008 — Promotion du premier administrateur et protection du rôle
 - **Date** : 07/11/2026
@@ -834,3 +834,15 @@
   2. Le test des droits (`tests/rls/droits-tables.test.ts`) vérifie en plus que `authenticated` n'a aucun autre droit que ces 4-là, et que `anon` n'en a aucun, même accordé sur une seule colonne.
 - **Conséquences** : pour une future table, écrire `revoke all … from anon, authenticated`, puis `grant select, insert, update, delete … to authenticated`. Aucun impact sur les règles métier ni sur les écrans.
 - **Statut** : validée
+
+## D-064 — Autonomie de Claude Code
+- **Date** : 25/12/2026
+- **Origine** : projet Claude
+- **Contexte** : Claude Code présentait un plan et attendait l'accord du porteur avant chaque tâche (cahier des charges, sections 12.1 et 12.3 ; CLAUDE.md). Le porteur ne souhaite plus cette étape.
+- **Décision** :
+  1. Une instruction transmise par le porteur vaut accord : Claude Code la réalise de bout en bout, fusion comprise (D-025), sans présenter de plan ni d'options pour accord.
+  2. Il explique ses choix dans le compte rendu final et consigne les choix techniques notables dans le journal.
+  3. Il s'arrête et interroge le porteur seulement si une règle métier manque ou est ambiguë, si l'instruction contredit les documents de référence, ou si un contrôle de D-025 échoue sans qu'il puisse le corriger dans le périmètre de l'instruction.
+  4. En début de conversation, si le porteur a transmis une instruction, Claude Code lit docs/avancement.md puis la réalise. Sans instruction, il résume l'état du projet et attend.
+- **Conséquences** : modifie D-007 (dernier point de la décision, pour Claude Code) ; cahier des charges v1.30 (sections 12.1, 12.3 et 13) ; CLAUDE.md. Aucun impact sur le code.
+- **Statut** : intégrée au cahier des charges v1.30

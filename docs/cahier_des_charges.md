@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.29 |
+| **Version** | 1.30 |
 | **Date** | 25/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
@@ -553,7 +553,7 @@ flowchart LR
 - **Les deux ne communiquent pas directement.** Le lien passe par le porteur du projet et par quatre fichiers versionnés : `CLAUDE.md`, `docs/cahier_des_charges.md`, `docs/decisions.md` et `docs/avancement.md`.
 - **Visibilité :** le projet Claude est synchronisé manuellement (« Sync now ») sur la branche `main` uniquement. Il ne voit rien de ce qui se trouve sur une autre branche tant qu'elle n'est pas fusionnée dans `main`.
 - **Durabilité :** une décision prise dans une conversation n'existe que dans cette conversation tant qu'elle n'est pas écrite dans les fichiers de référence et fusionnée dans `main`.
-- **Reprise :** toute nouvelle conversation, côté projet Claude comme côté Claude Code, commence par la lecture de la section « État actuel » de `docs/avancement.md`, puis de la fin de son journal ; elle résume au porteur où en est le projet et attend son accord avant de continuer.
+- **Reprise :** toute nouvelle conversation, côté projet Claude comme côté Claude Code, commence par la lecture de la section « État actuel » de `docs/avancement.md`, puis de la fin de son journal ; elle résume au porteur où en est le projet et attend son accord avant de continuer. Exception : si le porteur a transmis une instruction à Claude Code, celui-ci la réalise sans attendre d'accord (D-064).
 
 ### 12.2 Cycle d'une décision
 
@@ -572,7 +572,7 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 - Ne jamais committer directement sur `main` : une branche par tâche (`feat/…`, `fix/…`, `docs/…`), fusionnée dans `main` par Claude Code, après réussite des contrôles pour le code (D-025). Une instruction du projet Claude se réalise dans une seule branche, qui regroupe documentation et code et qui est fusionnée une seule fois dans `main` (D-052).
 - Le workflow « Recette » ne se déclenche pas quand une mise à jour de `main` ne touche que de la documentation (`docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`) ; toute autre modification le déclenche ; le lancement manuel reste possible (D-052).
 - Toute tâche se termine par la mise à jour de `docs/avancement.md` (« État actuel » réécrit, entrée ajoutée au journal). Ce fichier est mis à jour dans la branche de la tâche qu'il décrit, afin que `main` reflète toujours exactement ce qui a été fusionné.
-- Avant toute fonctionnalité non triviale : résumer le plan en quelques lignes et attendre l'accord du porteur du projet.
+- Une instruction transmise par le porteur vaut accord : Claude Code la réalise de bout en bout sans présenter de plan pour accord, et ne s'arrête que dans les cas prévus par D-064.
 - Fournir du code complet (jamais de « ... »), le chemin de chaque fichier et la façon de le tester.
 - Écrire le code en TypeScript strict, commenté en français pour les règles métier.
 - Ne jamais coder en dur un taux de rémunération : tout passe par le référentiel unique, modifiable par l'administrateur seul. Ne jamais inventer un taux ni une règle du SDIS.
@@ -615,3 +615,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.27 | 11/12/2026 | Intégration des décisions D-054 (code de tarif obligatoire pour une nature à taux fixe), D-055 (validation renforcée des tarifs de base et des coefficients), D-056 (un seul grade visible, changement et correction) et D-057 (écran Profil, casernes, aucun coefficient affiché à l'agent). Sections 3.3, 3.5, 3.6, 3.7, 7 et 8 mises à jour. |
 | 1.28 | 11/12/2026 | Intégration des décisions D-059 (durée réelle des interventions sur l'Accueil) et D-060 (une seule nature d'intervention, suppression du filtre « Interventions »). Coefficient ASTREINTE de 0,09 confirmé par le porteur. Sections 3.3, 3.6, 3.8, 8 et 11 mises à jour. |
 | 1.29 | 25/12/2026 | Intégration de la décision D-062 : droits sur les tables accordés explicitement par les migrations, `TRUNCATE` retiré aux utilisateurs connectés, aucun droit par défaut en local. Sections 6.3, 7 et 12.3 mises à jour. |
+| 1.30 | 25/12/2026 | Intégration de la décision D-064 : Claude Code réalise une instruction de bout en bout, sans plan soumis à accord. Sections 12.1 et 12.3 mises à jour. |

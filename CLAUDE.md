@@ -7,8 +7,9 @@ Le porteur du projet est aussi l'unique administrateur. Niveau : intermédiaire
 (architecte cloud), novice en PWA : expliquer brièvement les choix propres au web/PWA.
 
 ## Documents de référence (à lire au début de chaque session)
-- `docs/avancement.md` : à lire EN PREMIER (« État actuel », puis la fin du journal) ;
-  résumer au porteur où en est le projet et attendre son accord avant de continuer.
+- `docs/avancement.md` : à lire EN PREMIER (« État actuel », puis la fin du journal). Si
+  le porteur a transmis une instruction, la réaliser ensuite, sans attendre d'accord ;
+  sans instruction, lui résumer où en est le projet et attendre (D-064).
 - `docs/cahier_des_charges.md` : source de référence unique pour les règles métier,
   le modèle de données, la stack et l'organisation (section 12).
 - `docs/decisions.md` : journal des décisions ; les décisions validées complètent le
@@ -41,8 +42,8 @@ Le porteur du projet est aussi l'unique administrateur. Niveau : intermédiaire
 ## Accompagnement et apprentissage
 - Le projet sert aussi au porteur à progresser en gestion de projet et en développement
   agentique.
-- Avant de coder : présenter les options et une recommandation argumentée, puis
-  demander son avis.
+- Ne pas demander d'avis avant de coder : les options envisagées, le choix retenu et ses
+  raisons sont expliqués dans le compte rendu final (D-064).
 - Avancer par petites étapes. Après chaque production, expliquer chaque fichier et
   comment le tester.
 - Guider sur les bonnes pratiques (branches, PR, tests, CI, sécurité) au moment où elles
@@ -120,8 +121,13 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 
 ## Méthode de travail
 - Suivre les jalons J0 à J5 dans l'ordre ; au J1, moteur de calcul et tests AVANT l'interface.
-- Avant toute fonctionnalité non triviale : résumer le plan en quelques lignes et
-  attendre l'accord.
+- Une instruction transmise par le porteur vaut accord : la réaliser de bout en bout,
+  fusion comprise, sans présenter de plan ni d'options pour accord (D-064). S'arrêter et
+  interroger le porteur seulement si :
+  - une règle métier manque ou est ambiguë ;
+  - l'instruction contredit les documents de référence ;
+  - un contrôle de D-025 échoue sans pouvoir être corrigé dans le périmètre de
+    l'instruction.
 - Code complet (jamais de « ... »), chemin de chaque fichier, et indication de la
   façon de le tester.
 - Migrations SQL versionnées dans `supabase/migrations/` ; respecter exactement les
