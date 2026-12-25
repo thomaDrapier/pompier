@@ -1,0 +1,27 @@
+// Configuration Cloudflare de la production (D-065). Mêmes réglages que la recette
+// (wrangler.jsonc), sauf le nom du Worker et les adresses publiques.
+// Worker SANS script : Cloudflare sert uniquement les fichiers statiques produits
+// par « npm run build » (dossier dist). Publication par
+// « wrangler deploy --config wrangler.production.jsonc », exécutée seulement par le
+// job « deploiement » de .github/workflows/production.yml, sur une étiquette de version.
+// Aucune valeur secrète ici : le jeton et l'identifiant du compte Cloudflare sont
+// fournis par les secrets du dépôt GitHub (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Nom du Worker : l'adresse publique est spv-production.<sous-domaine>.workers.dev.
+  "name": "spv-production",
+  "compatibility_date": "2026-12-01",
+  // Adresse provisoire en workers.dev, en attendant le nom de domaine (D-065).
+  "workers_dev": true,
+  // Pas d'adresse publique supplémentaire par version : une seule adresse, celle que
+  // Supabase accepte pour les liens de réinitialisation du mot de passe.
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    // Application d'une seule page : toute adresse inconnue renvoie index.html,
+    // React Router affiche ensuite l'écran correspondant (D-048).
+    "not_found_handling": "single-page-application"
+  },
+  // Pas de journalisation des requêtes ni de métriques supplémentaires.
+  "observability": { "enabled": false }
+}

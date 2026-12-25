@@ -1,25 +1,54 @@
-// Garde-fous du déploiement continu (D-048), vérifiés par tests/ci/workflow.test.ts.
+// Garde-fous du déploiement continu (D-048, D-065), vérifiés par
+// tests/ci/workflow.test.ts (recette, contrôles communs) et
+// tests/ci/production.test.ts (production).
 //
-// Le workflow de recette ne doit jamais :
+// Un workflow de publication (recette.yml, production.yml) ne doit jamais :
 //   - appliquer le seed (comptes et données fictifs) à une base distante ;
-//   - remettre à zéro une base distante (« db reset » vers le projet lié) ;
-//   - donner un secret ou une variable du dépôt au job « controles » ;
+//   - remettre à zéro une base distante (« db reset ») ;
+//   - publier sans attendre la réussite des contrôles communs (controles.yml) ;
+//   - leur transmettre un secret ou une variable du dépôt ;
 //   - contenir une valeur de clé, de jeton ou d'identifiant en clair : seuls les
-//     NOMS des secrets et variables y figurent (${{ secrets.X }}, ${{ vars.X }}).
+//     NOMS des secrets et variables y figurent (${{ secrets.X }}, ${{ vars.X }}) ;
+//   - lire un secret ou une variable d'un autre environnement : chaque workflow a sa
+//     liste de références autorisées (RECETTE, PRODUCTION).
 //
-// Déclenchement (D-052) : declenchePush() simule le filtre de chemins de GitHub
-// pour vérifier que la documentation seule ne déclenche pas la chaîne, et que
-// le code, les migrations et le workflow la déclenchent.
+// Déclenchement : declenchePush() et declencheEtiquette() simulent les règles de
+// GitHub. La documentation seule ne déclenche pas la recette (D-052) ; la production
+// ne se déclenche que par une étiquette « v* » (D-065).
 
-// Secrets et variables du dépôt GitHub utilisés par la recette.
-export const SECRETS = [
-  'SUPABASE_ACCESS_TOKEN',
-  'SUPABASE_DB_PASSWORD',
-  'SUPABASE_PROJECT_REF',
-  'CLOUDFLARE_API_TOKEN',
-  'CLOUDFLARE_ACCOUNT_ID',
-] as const
-export const VARIABLES = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'] as const
+// Variables d'environnement transmises aux étapes, et référence attendue pour chacune.
+export type Attendus = Readonly<Record<string, string>>
+
+export const RECETTE: Attendus = {
+  SUPABASE_ACCESS_TOKEN: 'secrets.SUPABASE_ACCESS_TOKEN',
+  SUPABASE_DB_PASSWORD: 'secrets.SUPABASE_DB_PASSWORD',
+  SUPABASE_PROJECT_REF: 'secrets.SUPABASE_PROJECT_REF',
+  CLOUDFLARE_API_TOKEN: 'secrets.CLOUDFLARE_API_TOKEN',
+  CLOUDFLARE_ACCOUNT_ID: 'secrets.CLOUDFLARE_ACCOUNT_ID',
+  VITE_SUPABASE_URL: 'vars.VITE_SUPABASE_URL',
+  VITE_SUPABASE_ANON_KEY: 'vars.VITE_SUPABASE_ANON_KEY',
+}
+
+export const PRODUCTION: Attendus = {
+  SUPABASE_ACCESS_TOKEN: 'secrets.SUPABASE_ACCESS_TOKEN',
+  PROD_SUPABASE_PROJECT_REF: 'secrets.PROD_SUPABASE_PROJECT_REF',
+  PROD_SUPABASE_DB_PASSWORD: 'secrets.PROD_SUPABASE_DB_PASSWORD',
+  CLOUDFLARE_API_TOKEN: 'secrets.CLOUDFLARE_API_TOKEN',
+  CLOUDFLARE_ACCOUNT_ID: 'secrets.CLOUDFLARE_ACCOUNT_ID',
+  PROD_VITE_SUPABASE_URL: 'vars.PROD_VITE_SUPABASE_URL',
+  PROD_VITE_SUPABASE_ANON_KEY: 'vars.PROD_VITE_SUPABASE_ANON_KEY',
+  // Noms attendus par l'application au build, avec les valeurs de la production.
+  VITE_SUPABASE_URL: 'vars.PROD_VITE_SUPABASE_URL',
+  VITE_SUPABASE_ANON_KEY: 'vars.PROD_VITE_SUPABASE_ANON_KEY',
+}
+
+// Noms propres à la recette, interdits partout dans le workflow de production, même
+// comme simple nom de variable d'une étape. (VITE_SUPABASE_URL et
+// VITE_SUPABASE_ANON_KEY sont aussi les noms lus par l'application : seule leur
+// lecture dans les variables du dépôt est interdite, par la liste PRODUCTION.)
+const NOMS_RECETTE = ['SUPABASE_DB_PASSWORD', 'SUPABASE_PROJECT_REF']
+
+const CONTROLES_COMMUNS = './.github/workflows/controles.yml'
 
 // Formes connues de valeurs sensibles écrites en clair.
 const VALEURS_INTERDITES: { motif: RegExp; libelle: string }[] = [
@@ -32,12 +61,15 @@ const VALEURS_INTERDITES: { motif: RegExp; libelle: string }[] = [
   { motif: /\b[A-Za-z0-9_-]{40}\b/, libelle: 'jeton Cloudflare' },
 ]
 
-// Contenu du job « controles » : du début de « controles: » au job suivant.
-function jobControles(workflow: string): string {
-  const debut = workflow.search(/^ {2}controles:/m)
+// Contenu d'un job : du début de « <nom>: » au job suivant (vide s'il est absent).
+function job(workflow: string, nom: string): string {
+  const jobs = workflow.search(/^jobs:/m)
+  if (jobs < 0) return ''
+  const texte = workflow.slice(jobs)
+  const debut = texte.search(new RegExp(`^ {2}${nom}:`, 'm'))
   if (debut < 0) return ''
-  const suite = workflow.slice(debut + 1).search(/^ {2}[a-z0-9_-]+:/m)
-  return suite < 0 ? workflow.slice(debut) : workflow.slice(debut, debut + 1 + suite)
+  const suite = texte.slice(debut + 1).search(/^ {2}[a-z0-9_-]+:/m)
+  return suite < 0 ? texte.slice(debut) : texte.slice(debut, debut + 1 + suite)
 }
 
 // Lignes de commande et de configuration, sans les commentaires.
@@ -59,6 +91,23 @@ function blocPush(workflow: string): string[] | null {
     bloc.push(ligne)
   }
   return bloc
+}
+
+// Événements de la section « on: » (push, workflow_dispatch, workflow_call…).
+function evenements(workflow: string): string[] {
+  const lignes = workflow.split(/\r?\n/)
+  const on = lignes.findIndex((l) => /^on:/.test(l))
+  if (on < 0) return []
+  // Forme courte (« on: push », « on: [push] ») : rendue telle quelle.
+  const court = /^on:\s*([^#\s].*)$/.exec(lignes[on])
+  if (court) return [court[1].trim()]
+  const cles: string[] = []
+  for (const ligne of lignes.slice(on + 1)) {
+    if (/^\S/.test(ligne) && !ligne.startsWith('#')) break
+    const cle = /^ {2}([a-z_]+):/.exec(ligne)
+    if (cle) cles.push(cle[1])
+  }
+  return cles
 }
 
 // Valeurs d'une liste YAML simple du bloc « push: », en ligne ([a, b]) ou en
@@ -104,6 +153,8 @@ export function declenchePush(workflow: string, branche: string, fichiers: strin
   const bloc = blocPush(workflow)
   if (bloc === null) return false
   const branches = listePush(bloc, 'branches')
+  // Avec un filtre d'étiquettes et aucun filtre de branches, GitHub ignore les branches.
+  if (branches === null && listePush(bloc, 'tags') !== null) return false
   if (branches !== null && !branches.some((m) => motifVersRegExp(m).test(branche))) return false
   const ignores = (listePush(bloc, 'paths-ignore') ?? []).map(motifVersRegExp)
   const chemins = listePush(bloc, 'paths')?.map(motifVersRegExp) ?? null
@@ -112,81 +163,210 @@ export function declenchePush(workflow: string, branche: string, fichiers: strin
   )
 }
 
-// Renvoie la liste des problèmes trouvés (vide si le workflow est conforme).
-export function verifierWorkflow(workflow: string): string[] {
+/** Une étiquette poussée déclenche-t-elle le workflow ? (règles de GitHub) */
+export function declencheEtiquette(workflow: string, etiquette: string): boolean {
+  const bloc = blocPush(workflow)
+  if (bloc === null) return false
+  const etiquettes = listePush(bloc, 'tags')
+  // Avec un filtre de branches et aucun filtre d'étiquettes, GitHub les ignore.
+  if (etiquettes === null) return listePush(bloc, 'branches') === null
+  return etiquettes.some((m) => motifVersRegExp(m).test(etiquette))
+}
+
+// Valeurs écrites en clair.
+function valeursEnClair(lignes: string[]): string[] {
+  return lignes.flatMap((ligne) =>
+    VALEURS_INTERDITES.filter(({ motif }) => motif.test(ligne)).map(
+      ({ libelle }) => `valeur en clair (${libelle}) : « ${ligne.trim()} »`,
+    ),
+  )
+}
+
+// Garde-fous communs à la recette et à la production.
+function verifierPublication(workflow: string, attendus: Attendus): string[] {
   const problemes: string[] = []
   const lignes = sansCommentaires(workflow)
+  const autorisees = new Set(Object.values(attendus))
 
   for (const ligne of lignes) {
     if (ligne.includes('--include-seed')) {
       problemes.push(`seed appliqué à une base distante : « ${ligne.trim()} »`)
     }
-    if (/\bdb\s+reset\b/.test(ligne) && /--(remote|linked|db-url|project-ref)\b/.test(ligne)) {
+    // « db reset » n'existe que dans les contrôles communs (Supabase local).
+    if (/\bdb\s+reset\b/.test(ligne)) {
       problemes.push(`remise à zéro d'une base distante : « ${ligne.trim()} »`)
     }
-    // Clé « NOM: valeur » d'un secret ou d'une variable : la valeur doit être une
-    // référence à ce même nom dans les secrets ou les variables du dépôt.
+    // Clé « NOM: valeur » d'une étape : la valeur doit être la référence attendue.
     const affectation = /^\s*([A-Z][A-Z0-9_]*)\s*:\s*(.+?)\s*$/.exec(ligne)
-    if (affectation) {
+    if (affectation && Object.hasOwn(attendus, affectation[1])) {
       const [, nom, valeur] = affectation
-      if ((SECRETS as readonly string[]).includes(nom)) {
-        if (!new RegExp(`^\\$\\{\\{\\s*secrets\\.${nom}\\s*\\}\\}$`).test(valeur)) {
-          problemes.push(`${nom} doit valoir \${{ secrets.${nom} }}`)
-        }
-      }
-      if ((VARIABLES as readonly string[]).includes(nom)) {
-        if (!new RegExp(`^\\$\\{\\{\\s*vars\\.${nom}\\s*\\}\\}$`).test(valeur)) {
-          problemes.push(`${nom} doit valoir \${{ vars.${nom} }}`)
-        }
+      if (/^\$\{\{\s*(\S+)\s*\}\}$/.exec(valeur)?.[1] !== attendus[nom]) {
+        problemes.push(`${nom} doit valoir \${{ ${attendus[nom]} }}`)
       }
     }
-    for (const { motif, libelle } of VALEURS_INTERDITES) {
-      if (motif.test(ligne)) problemes.push(`valeur en clair (${libelle}) : « ${ligne.trim()} »`)
+    // Toute lecture d'un secret ou d'une variable doit figurer dans la liste.
+    for (const [reference] of ligne.matchAll(/\b(?:secrets|vars)\.[A-Za-z0-9_]+/g)) {
+      if (!autorisees.has(reference)) problemes.push(`référence non autorisée : ${reference}`)
+    }
+    // Formes qui contourneraient la liste : « secrets: inherit », toJSON(secrets)…
+    if (/\b(?:secrets|vars)\b(?!\.[A-Za-z])/.test(ligne)) {
+      problemes.push(`secrets ou variables transmis en bloc : « ${ligne.trim()} »`)
     }
   }
+  problemes.push(...valeursEnClair(lignes))
 
-  // « db reset » n'est permis que dans le job « controles » (Supabase local).
-  const controles = jobControles(workflow)
-  const resetsTotal = lignes.filter((l) => /\bdb\s+reset\b/.test(l)).length
-  const resetsControles = sansCommentaires(controles).filter((l) => /\bdb\s+reset\b/.test(l)).length
-  if (resetsTotal > resetsControles) {
-    problemes.push('« db reset » hors du job « controles » (base distante)')
-  }
-
-  if (!controles) {
+  // Contrôles : le fichier commun, sans rien lui transmettre.
+  const controles = sansCommentaires(job(workflow, 'controles'))
+  if (controles.length === 0) {
     problemes.push('job « controles » introuvable')
   } else {
-    for (const ligne of sansCommentaires(controles)) {
-      if (/\$\{\{\s*(secrets|vars)\./.test(ligne)) {
-        problemes.push(`le job « controles » reçoit un secret ou une variable : « ${ligne.trim()} »`)
-      }
+    if (!controles.some((l) => l.trim() === `uses: ${CONTROLES_COMMUNS}`)) {
+      problemes.push(`le job « controles » doit appeler ${CONTROLES_COMMUNS}`)
+    }
+    if (controles.some((l) => /\b(secrets|vars|with)\b/.test(l))) {
+      problemes.push('le job « controles » reçoit un secret, une variable ou un paramètre')
     }
   }
 
-  // D-052 : le lancement manuel reste possible.
-  if (!/^ {2}workflow_dispatch:/m.test(workflow)) {
-    problemes.push('lancement manuel (workflow_dispatch) absent')
-  }
-
-  // Le déploiement doit attendre la réussite des contrôles.
-  if (!/^ {2}deploiement:[\s\S]*^ {4}needs:\s*\[?\s*controles\s*\]?\s*$/m.test(workflow)) {
+  // Le déploiement doit attendre la réussite des contrôles, sans condition qui
+  // permettrait de passer outre (« if: always() », « continue-on-error »).
+  const deploiement = job(workflow, 'deploiement')
+  if (!/^ {4}needs:\s*\[?\s*controles\s*\]?\s*$/m.test(deploiement)) {
     problemes.push('le job « deploiement » doit dépendre de « controles » (needs: controles)')
   }
+  if (lignes.some((l) => /^ {4}if:/.test(l) || /^\s*(- )?continue-on-error:/.test(l))) {
+    problemes.push('condition qui permettrait de publier malgré un échec (if, continue-on-error)')
+  }
 
+  // Une base ou une interface distante n'est modifiée que par « deploiement ».
+  const ecrit = (l: string) => /\bsupabase\s+(link|db\s+push)\b|\bwrangler\s+deploy\b/.test(l)
+  if (lignes.filter(ecrit).length > sansCommentaires(deploiement).filter(ecrit).length) {
+    problemes.push('écriture distante hors du job « deploiement »')
+  }
+  return problemes
+}
+
+// Problèmes du workflow de recette (liste vide s'il est conforme).
+export function verifierWorkflow(workflow: string): string[] {
+  const problemes = verifierPublication(workflow, RECETTE)
+  // D-052 : le lancement manuel reste possible.
+  if (!evenements(workflow).includes('workflow_dispatch')) {
+    problemes.push('lancement manuel (workflow_dispatch) absent')
+  }
+  // D-065 : la recette ne se publie pas par étiquette.
+  if (declencheEtiquette(workflow, 'v1.0.0')) {
+    problemes.push('la recette ne doit pas se déclencher sur une étiquette')
+  }
+  return problemes
+}
+
+// Problèmes du workflow de production (liste vide s'il est conforme, D-065).
+export function verifierProduction(workflow: string): string[] {
+  const problemes = verifierPublication(workflow, PRODUCTION)
+  const lignes = sansCommentaires(workflow)
+
+  // Une étiquette « v* » poussée, et rien d'autre.
+  const evts = evenements(workflow)
+  if (evts.length !== 1 || evts[0] !== 'push') {
+    problemes.push(`seul l'événement « push » est permis (trouvé : ${evts.join(', ') || 'aucun'})`)
+  }
+  const bloc = blocPush(workflow) ?? []
+  const filtres = bloc.flatMap((l) => /^ {4}([a-z-]+):/.exec(l)?.[1] ?? [])
+  const etiquettes = listePush(bloc, 'tags') ?? []
+  if (filtres.join() !== 'tags' || etiquettes.join() !== 'v*') {
+    problemes.push('le déclenchement doit être limité aux étiquettes « v* »')
+  }
+
+  // Une publication en cours n'est jamais annulée.
+  if (!lignes.some((l) => /^ {2}cancel-in-progress:\s*false\s*$/.test(l))) {
+    problemes.push('une publication en cours pourrait être annulée (cancel-in-progress: false attendu)')
+  }
+
+  // L'étiquette est vérifiée avant les contrôles, avec tout l'historique de main.
+  const etiquette = job(workflow, 'etiquette')
+  if (
+    !/run: node scripts\/ci\/gardes-production\.ts etiquette$/m.test(etiquette) ||
+    !/^ {10}fetch-depth: 0$/m.test(etiquette)
+  ) {
+    problemes.push("le job « etiquette » doit vérifier l'étiquette avec tout l'historique")
+  }
+  if (!/^ {4}needs:\s*etiquette\s*$/m.test(job(workflow, 'controles'))) {
+    problemes.push('le job « controles » doit dépendre de « etiquette »')
+  }
+
+  // La cible est vérifiée avant toute écriture.
+  const etapes = sansCommentaires(job(workflow, 'deploiement'))
+  const garde = etapes.findIndex((l) => /run: node scripts\/ci\/gardes-production\.ts cible$/.test(l))
+  const ecriture = etapes.findIndex((l) => /\bsupabase\s+(link|db)\b|\bwrangler\b/.test(l))
+  if (garde < 0 || (ecriture >= 0 && ecriture < garde)) {
+    problemes.push('la cible doit être vérifiée avant toute écriture')
+  }
+
+  // Configuration Cloudflare de la production, jamais celle de la recette.
+  for (const ligne of lignes.filter((l) => /\bwrangler\s+deploy\b/.test(l))) {
+    if (!/--config wrangler\.production\.jsonc\b/.test(ligne)) {
+      problemes.push('« wrangler deploy » doit utiliser wrangler.production.jsonc')
+    }
+  }
+
+  for (const nom of NOMS_RECETTE) {
+    if (lignes.some((l) => new RegExp(`(?<![A-Z0-9_])${nom}\\b`).test(l))) {
+      problemes.push(`nom propre à la recette : ${nom}`)
+    }
+  }
+  return problemes
+}
+
+// Commandes de D-025, toutes exécutées par les contrôles communs.
+const COMMANDES_CONTROLES = [
+  'npm run lint',
+  'npm run build',
+  'npm run test',
+  'npx supabase db reset',
+  'npm run test:rls',
+  'npm run test:e2e',
+]
+
+// Problèmes des contrôles communs (controles.yml).
+export function verifierControles(workflow: string): string[] {
+  const problemes: string[] = []
+  const lignes = sansCommentaires(workflow)
+  const evts = evenements(workflow)
+  if (evts.join() !== 'workflow_call') {
+    problemes.push('les contrôles ne se lancent que depuis un autre workflow (workflow_call)')
+  }
+  for (const ligne of lignes) {
+    if (/\b(secrets|vars)\b/.test(ligne)) {
+      problemes.push(`les contrôles reçoivent un secret ou une variable : « ${ligne.trim()} »`)
+    }
+    if (/--(remote|linked|db-url|project-ref)\b|\bsupabase\s+(link|db\s+push)\b|\bwrangler\b/.test(ligne)) {
+      problemes.push(`les contrôles visent un service distant : « ${ligne.trim()} »`)
+    }
+    if (/^\s*(- )?continue-on-error:/.test(ligne)) {
+      problemes.push('un échec serait ignoré (continue-on-error)')
+    }
+  }
+  for (const commande of COMMANDES_CONTROLES) {
+    if (!lignes.some((l) => l.trim() === `run: ${commande}`)) {
+      problemes.push(`contrôle manquant : « ${commande} »`)
+    }
+  }
+  problemes.push(...valeursEnClair(lignes))
   return problemes
 }
 
 // Fichiers de configuration (wrangler.jsonc, _headers) : aucune valeur en clair
 // et pas d'identifiant de compte Cloudflare écrit dans le fichier.
 export function verifierConfiguration(texte: string): string[] {
-  const problemes: string[] = []
-  for (const ligne of sansCommentaires(texte.replace(/^\s*\/\/.*$/gm, ''))) {
-    if (/"account_id"\s*:/.test(ligne)) {
-      problemes.push('account_id écrit dans la configuration (utiliser le secret CLOUDFLARE_ACCOUNT_ID)')
-    }
-    for (const { motif, libelle } of VALEURS_INTERDITES) {
-      if (motif.test(ligne)) problemes.push(`valeur en clair (${libelle}) : « ${ligne.trim()} »`)
-    }
+  const lignes = sansCommentaires(texte.replace(/^\s*\/\/.*$/gm, ''))
+  const problemes = valeursEnClair(lignes)
+  if (lignes.some((l) => /"account_id"\s*:/.test(l))) {
+    problemes.push('account_id écrit dans la configuration (utiliser le secret CLOUDFLARE_ACCOUNT_ID)')
   }
   return problemes
+}
+
+/** Contenu d'un fichier JSONC dont les commentaires occupent des lignes entières. */
+export function lireJsonc(texte: string): Record<string, unknown> {
+  return JSON.parse(texte.replace(/^\s*\/\/.*$/gm, '')) as Record<string, unknown>
 }
