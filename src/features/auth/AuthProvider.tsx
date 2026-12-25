@@ -46,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [recuperationMotDePasse, setRecuperationMotDePasse] = useState(
     arriveeParLienDeRecuperation,
   )
+  const [deconnexionVolontaire, setDeconnexionVolontaire] = useState(false)
 
   useEffect(() => {
     let actif = true
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!actif) return
       setSession(nouvelleSession)
       setChargement(false)
+      if (nouvelleSession !== null) setDeconnexionVolontaire(false)
       if (evenement === 'PASSWORD_RECOVERY') {
         setRecuperationMotDePasse(true)
         noterRecuperation(nouvelleSession?.user.id ?? null)
@@ -99,9 +101,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     noterRecuperation(null)
   }, [])
 
+  const annoncerDeconnexion = useCallback(() => setDeconnexionVolontaire(true), [])
+
   const valeur = useMemo<EtatAuth>(
-    () => ({ session, chargement, recuperationMotDePasse, terminerRecuperation }),
-    [session, chargement, recuperationMotDePasse, terminerRecuperation],
+    () => ({
+      session,
+      chargement,
+      recuperationMotDePasse,
+      terminerRecuperation,
+      deconnexionVolontaire,
+      annoncerDeconnexion,
+    }),
+    [
+      session,
+      chargement,
+      recuperationMotDePasse,
+      terminerRecuperation,
+      deconnexionVolontaire,
+      annoncerDeconnexion,
+    ],
   )
 
   return <AuthContext.Provider value={valeur}>{children}</AuthContext.Provider>

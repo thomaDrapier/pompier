@@ -1,16 +1,20 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
+import { ArrowLeft, ChevronRight, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import {
   BoutonsFormulaire,
   ChampTexte,
   EtatLecture,
+  EtatVide,
   MessageErreur,
   MessageReussite,
   Section,
 } from '@/components/communs'
 import { ConfirmationRenforcee } from '@/components/ConfirmationRenforcee'
+import { SelecteurLiens } from '@/components/navigation'
 import { CODES_TARIF } from '@/engine'
 import type { CodeTarif } from '@/engine'
 import { avecStatut, dateParis, enVigueurEtProchaine } from '@/data/affichage-referentiel'
@@ -48,16 +52,20 @@ import {
 } from '@/hooks/useAdministrationReferentiel'
 import { useEnLigne } from '@/hooks/useEnLigne'
 import { formaterJour } from '@/lib/formats'
-import { cn } from '@/lib/utils'
 import { texteAPartirDu, texteDepuis } from '@/lib/textes'
 import { adresseGrilleTaux } from '@/routes/adresses'
-import type { VueGrille } from '@/routes/adresses'
 
 const LIBELLES_STATUT: Record<StatutLigne, string> = {
   a_venir: 'À venir',
   en_vigueur: 'En vigueur',
   passe: 'Passé',
 }
+
+const VARIANTES_STATUT = {
+  a_venir: 'lavande',
+  en_vigueur: 'menthe',
+  passe: 'secondary',
+} as const satisfies Record<StatutLigne, string>
 
 /** Textes propres à chaque onglet. */
 const TEXTES_SERIE: Record<
@@ -101,14 +109,21 @@ export function TauxScreen() {
 
   return (
     <Section titre="Grille de taux">
-      <nav aria-label="Onglets de la grille de taux" className="flex flex-wrap gap-1">
-        <OngletGrille vue="tarifs" actif={vue === 'tarifs'}>
-          Tarifs de base
-        </OngletGrille>
-        <OngletGrille vue="coefficients" actif={vue === 'coefficients'}>
-          Coefficients
-        </OngletGrille>
-      </nav>
+      <SelecteurLiens
+        libelle="Onglets de la grille de taux"
+        liens={[
+          {
+            adresse: adresseGrilleTaux('tarifs'),
+            libelle: 'Tarifs de base',
+            actif: vue === 'tarifs',
+          },
+          {
+            adresse: adresseGrilleTaux('coefficients'),
+            libelle: 'Coefficients',
+            actif: vue === 'coefficients',
+          },
+        ]}
+      />
       {vue === 'tarifs' ? (
         <OngletTarifs gradeDemande={parametres.get('grade')} aujourdhui={aujourdhui} />
       ) : (
@@ -118,24 +133,6 @@ export function TauxScreen() {
         />
       )}
     </Section>
-  )
-}
-
-function OngletGrille({
-  vue,
-  actif,
-  children,
-}: {
-  vue: VueGrille
-  actif: boolean
-  children: ReactNode
-}) {
-  return (
-    <Button asChild variant="outline" size="sm" className={cn(actif && 'bg-muted font-semibold')}>
-      <Link to={adresseGrilleTaux(vue)} aria-current={actif ? 'page' : undefined}>
-        {children}
-      </Link>
-    </Button>
   )
 }
 
@@ -213,10 +210,10 @@ function OngletTarifs({
     )
   }
 
-  if (grades.data.length === 0) return <p className="text-muted-foreground">Aucun grade.</p>
+  if (grades.data.length === 0) return <EtatVide>Aucun grade.</EtatVide>
 
   return (
-    <ul aria-label="Tarifs de base par grade" className="flex flex-col gap-2">
+    <ul aria-label="Tarifs de base par grade" className="flex flex-col gap-2.5">
       {grades.data.map((element) => (
         <LigneListe
           key={element.id}
@@ -284,7 +281,7 @@ function OngletCoefficients({
   }
 
   return (
-    <ul aria-label="Coefficients par code de tarif" className="flex flex-col gap-2">
+    <ul aria-label="Coefficients par code de tarif" className="flex flex-col gap-2.5">
       {/* Ordre de la spécification 6.4 : A, B, C, D, ASTREINTE. */}
       {CODES_TARIF.map((code) => (
         <LigneListe
@@ -329,26 +326,31 @@ function LigneListe({
   const { enVigueur, prochaine } = enVigueurEtProchaine(lignes, aujourdhui)
   return (
     <li>
-      <Link
-        to={adresse}
-        className="flex flex-col gap-1 rounded-md border p-3 text-sm hover:bg-muted"
+      <Card
+        asChild
+        className="flex-row items-center text-sm transition-colors hover:border-input hover:bg-champ"
       >
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="font-medium">{titre}</span>
-          {badge && <Badge variant="secondary">{badge}</Badge>}
-        </span>
-        {description && <span className="text-muted-foreground">{description}</span>}
-        <span>
-          {enVigueur
-            ? texteDepuis(formaterValeur(type, enVigueur.valeur), enVigueur.date_effet)
-            : TEXTES_SERIE[type].aucune}
-        </span>
-        {prochaine && (
-          <span className="text-muted-foreground">
-            {texteAPartirDu(formaterValeur(type, prochaine.valeur), prochaine.date_effet)}
+        <Link to={adresse}>
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 text-base font-bold wrap-anywhere">{titre}</span>
+              {badge && <Badge variant="secondary">{badge}</Badge>}
+            </span>
+            {description && <span className="text-muted-foreground">{description}</span>}
+            <span className="chiffres font-semibold">
+              {enVigueur
+                ? texteDepuis(formaterValeur(type, enVigueur.valeur), enVigueur.date_effet)
+                : TEXTES_SERIE[type].aucune}
+            </span>
+            {prochaine && (
+              <span className="chiffres text-secondary-foreground">
+                {texteAPartirDu(formaterValeur(type, prochaine.valeur), prochaine.date_effet)}
+              </span>
+            )}
           </span>
-        )}
-      </Link>
+          <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+        </Link>
+      </Card>
     </li>
   )
 }
@@ -447,29 +449,34 @@ function HistoriqueSerie({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h3 className="font-medium">{titre}</h3>
-        <Link to={retour} className="self-start text-sm underline">
-          Retour à la liste
-        </Link>
+        <Button asChild variant="link" size="sm" className="self-start px-0">
+          <Link to={retour}>
+            <ArrowLeft aria-hidden="true" />
+            Retour à la liste
+          </Link>
+        </Button>
+        <h3 className="font-bold wrap-anywhere">{titre}</h3>
       </div>
 
       <MessageReussite message={reussite} />
       <MessageErreur message={erreur} />
 
       {ajout ? (
-        <FormulaireLigne
-          titre="Nouvelle ligne"
-          type={type}
-          element={element}
-          initial={{ valeur: '', dateEffet: '' }}
-          occupe={occupe}
-          erreurExterne={erreurFormulaire}
-          onValider={(saisie) => demander({ type: 'nouvelle', saisie })}
-          onAnnuler={() => {
-            setAjout(false)
-            setErreurFormulaire(null)
-          }}
-        />
+        <Card taille="grande">
+          <FormulaireLigne
+            titre="Nouvelle ligne"
+            type={type}
+            element={element}
+            initial={{ valeur: '', dateEffet: '' }}
+            occupe={occupe}
+            erreurExterne={erreurFormulaire}
+            onValider={(saisie) => demander({ type: 'nouvelle', saisie })}
+            onAnnuler={() => {
+              setAjout(false)
+              setErreurFormulaire(null)
+            }}
+          />
+        </Card>
       ) : (
         <Button
           className="self-start"
@@ -479,67 +486,72 @@ function HistoriqueSerie({
             setAjout(true)
           }}
         >
+          <Plus aria-hidden="true" />
           Nouvelle ligne
         </Button>
       )}
 
-      {lignesAvecStatut.length === 0 && <p className="text-muted-foreground">{textes.aucune}</p>}
+      {lignesAvecStatut.length === 0 && <EtatVide>{textes.aucune}</EtatVide>}
 
       {lignesAvecStatut.length > 0 && (
-        <ul aria-label="Historique" className="flex flex-col gap-2">
+        <ul aria-label="Historique" className="flex flex-col gap-2.5">
           {lignesAvecStatut.map(({ ligne, statut }) => (
-            <li key={ligne.id} className="rounded-md border p-3 text-sm">
-              {enCorrection === ligne.id ? (
-                <FormulaireLigne
-                  titre="Corriger la ligne"
-                  type={type}
-                  element={element}
-                  initial={{ valeur: valeurVersChamp(type, ligne.valeur), dateEffet: ligne.date_effet }}
-                  occupe={occupe}
-                  erreurExterne={erreurFormulaire}
-                  onValider={(saisie) => demander({ type: 'correction', ligne, saisie })}
-                  onAnnuler={() => {
-                    setEnCorrection(null)
-                    setErreurFormulaire(null)
-                  }}
-                />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium">{formaterValeur(type, ligne.valeur)}</span>
-                    <Badge variant={statut === 'en_vigueur' ? 'default' : 'secondary'}>
-                      {LIBELLES_STATUT[statut]}
-                    </Badge>
+            <Card key={ligne.id} asChild className="text-sm">
+              <li>
+                {enCorrection === ligne.id ? (
+                  <FormulaireLigne
+                    titre="Corriger la ligne"
+                    type={type}
+                    element={element}
+                    initial={{ valeur: valeurVersChamp(type, ligne.valeur), dateEffet: ligne.date_effet }}
+                    occupe={occupe}
+                    erreurExterne={erreurFormulaire}
+                    onValider={(saisie) => demander({ type: 'correction', ligne, saisie })}
+                    onAnnuler={() => {
+                      setEnCorrection(null)
+                      setErreurFormulaire(null)
+                    }}
+                  />
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="chiffres text-base font-bold">
+                          {formaterValeur(type, ligne.valeur)}
+                        </span>
+                        <Badge variant={VARIANTES_STATUT[statut]}>{LIBELLES_STATUT[statut]}</Badge>
+                      </div>
+                      <span className="chiffres text-muted-foreground">
+                        Date d’effet : {formaterJour(ligne.date_effet)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          setAjout(false)
+                          setEnCorrection(ligne.id)
+                        }}
+                      >
+                        Corriger
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => {
+                          effacerMessages()
+                          demander({ type: 'suppression', ligne })
+                        }}
+                      >
+                        Supprimer
+                      </Button>
+                    </div>
                   </div>
-                  <span className="text-muted-foreground">
-                    Date d’effet : {formaterJour(ligne.date_effet)}
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        setAjout(false)
-                        setEnCorrection(ligne.id)
-                      }}
-                    >
-                      Corriger
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        effacerMessages()
-                        demander({ type: 'suppression', ligne })
-                      }}
-                    >
-                      Supprimer
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </li>
+                )}
+              </li>
+            </Card>
           ))}
         </ul>
       )}
@@ -592,10 +604,10 @@ function FormulaireLigne({
   }
 
   return (
-    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-3" noValidate>
-      <h4 className="font-medium">{titre}</h4>
+    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-4" noValidate>
+      <h4 className="font-bold">{titre}</h4>
       <p className="text-sm">
-        {type === 'tarif' ? 'Grade' : 'Code'} : <span className="font-medium">{element}</span>
+        {type === 'tarif' ? 'Grade' : 'Code'} : <span className="font-bold">{element}</span>
       </p>
       <ChampTexte
         libelle={TEXTES_SERIE[type].libelleValeur}

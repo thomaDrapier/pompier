@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react'
+import { Clock, Plus, Trash2 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Encadre, ErreurChamp, MessageErreur } from '@/components/communs'
+import { Page } from '@/components/Page'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,8 +14,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import type { LigneActivite, LigneNature } from '@/data/conversions'
 import { ErreurChevauchementAstreintes } from '@/data/erreurs'
@@ -66,12 +71,10 @@ export function FormulaireActiviteScreen() {
 
   if (referentiel.error || (modification && activite.error)) {
     return (
-      <Cadre titre={titre}>
-        <p role="alert" className="text-sm text-destructive">
-          Les données n’ont pas pu être chargées. Vérifiez votre connexion.
-        </p>
+      <Page titre={titre}>
+        <MessageErreur message="Les données n’ont pas pu être chargées. Vérifiez votre connexion." />
         <BoutonRetour retour={retour} />
-      </Cadre>
+      </Page>
     )
   }
 
@@ -82,11 +85,11 @@ export function FormulaireActiviteScreen() {
     (modification ? activite.isPending : derniere.isPending)
   if (enAttente) {
     return (
-      <Cadre titre={titre}>
+      <Page titre={titre}>
         <p role="status" className="text-muted-foreground">
           Chargement…
         </p>
-      </Cadre>
+      </Page>
     )
   }
 
@@ -95,15 +98,15 @@ export function FormulaireActiviteScreen() {
   if (modification) {
     if (!activite.data) {
       return (
-        <Cadre titre={titre}>
-          <p role="alert">Activité introuvable</p>
+        <Page titre={titre}>
+          <MessageErreur message="Activité introuvable" />
           <BoutonRetour retour={retour} />
-        </Cadre>
+        </Page>
       )
     }
     const ligne = activite.data
     return (
-      <Cadre titre={titre}>
+      <Page titre={titre}>
         <Formulaire
           // Un formulaire neuf par activité et par version relue.
           key={`${activite.data.id}-${activite.data.modifie_le}`}
@@ -112,7 +115,7 @@ export function FormulaireActiviteScreen() {
           creerEtatInitial={() => etatInitialModification(ligne)}
           retour={retour}
         />
-      </Cadre>
+      </Page>
     )
   }
 
@@ -123,7 +126,7 @@ export function FormulaireActiviteScreen() {
   const natureParDefaut = natureDerniere?.id ?? actives[0]?.id ?? ''
 
   return (
-    <Cadre titre={titre}>
+    <Page titre={titre}>
       <Formulaire
         natures={natures}
         activite={null}
@@ -131,16 +134,7 @@ export function FormulaireActiviteScreen() {
         creerEtatInitial={() => etatInitialCreation(new Date(), natureParDefaut)}
         retour={retour}
       />
-    </Cadre>
-  )
-}
-
-function Cadre({ titre, children }: { titre: string; children: React.ReactNode }) {
-  return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">{titre}</h1>
-      {children}
-    </main>
+    </Page>
   )
 }
 
@@ -301,113 +295,115 @@ function Formulaire({
   return (
     <>
       <form onSubmit={soumettre} className="flex flex-col gap-4" noValidate>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="nature">Nature</Label>
-          <select
-            id="nature"
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-            value={etat.natureId}
-            aria-invalid={erreurs.nature !== undefined}
-            onChange={(e) => changer('natureId', e.target.value)}
-          >
-            {etat.natureId === '' && <option value="">Choisir…</option>}
-            {naturesProposees.map((nature) => (
-              <option key={nature.id} value={nature.id}>
-                {nature.actif ? nature.libelle : `${nature.libelle} (Archivée)`}
-              </option>
-            ))}
-          </select>
-          <ErreurChamp message={erreurs.nature} />
-        </div>
-
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Début</legend>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="date-debut">Date de début</Label>
-              <Input
-                id="date-debut"
-                type="date"
-                value={etat.dateDebut}
-                aria-invalid={erreurs.debut !== undefined}
-                onChange={(e) => changer('dateDebut', e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="heure-debut">Heure de début</Label>
-              <Input
-                id="heure-debut"
-                type="time"
-                value={etat.heureDebut}
-                aria-invalid={erreurs.debut !== undefined}
-                onChange={(e) => changer('heureDebut', e.target.value)}
-              />
-            </div>
+        <Card taille="grande" className="gap-5">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="nature">Nature</Label>
+            <NativeSelect
+              id="nature"
+              value={etat.natureId}
+              aria-invalid={erreurs.nature !== undefined}
+              onChange={(e) => changer('natureId', e.target.value)}
+            >
+              {etat.natureId === '' && <option value="">Choisir…</option>}
+              {naturesProposees.map((nature) => (
+                <option key={nature.id} value={nature.id}>
+                  {nature.actif ? nature.libelle : `${nature.libelle} (Archivée)`}
+                </option>
+              ))}
+            </NativeSelect>
+            <ErreurChamp message={erreurs.nature} />
           </div>
-          <ErreurChamp message={erreurs.debut} />
-        </fieldset>
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Fin</legend>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="date-fin">Date de fin</Label>
-              <Input
-                id="date-fin"
-                type="date"
-                value={etat.dateFin}
-                aria-invalid={erreurs.fin !== undefined}
-                onChange={(e) => changer('dateFin', e.target.value)}
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 font-bold">Début</legend>
+            <div className="grid grid-cols-[11fr_9fr] gap-2.5">
+              <div className="flex min-w-0 flex-col justify-end gap-1.5">
+                <Label htmlFor="date-debut">Date de début</Label>
+                <Input
+                  id="date-debut"
+                  type="date"
+                  value={etat.dateDebut}
+                  aria-invalid={erreurs.debut !== undefined}
+                  onChange={(e) => changer('dateDebut', e.target.value)}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col justify-end gap-1.5">
+                <Label htmlFor="heure-debut">Heure de début</Label>
+                <Input
+                  id="heure-debut"
+                  type="time"
+                  value={etat.heureDebut}
+                  aria-invalid={erreurs.debut !== undefined}
+                  onChange={(e) => changer('heureDebut', e.target.value)}
+                />
+              </div>
+            </div>
+            <ErreurChamp message={erreurs.debut} />
+          </fieldset>
+
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 font-bold">Fin</legend>
+            <div className="grid grid-cols-[11fr_9fr] gap-2.5">
+              <div className="flex min-w-0 flex-col justify-end gap-1.5">
+                <Label htmlFor="date-fin">Date de fin</Label>
+                <Input
+                  id="date-fin"
+                  type="date"
+                  value={etat.dateFin}
+                  aria-invalid={erreurs.fin !== undefined}
+                  onChange={(e) => changer('dateFin', e.target.value)}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col justify-end gap-1.5">
+                <Label htmlFor="heure-fin">Heure de fin</Label>
+                <Input
+                  id="heure-fin"
+                  type="time"
+                  value={etat.heureFin}
+                  aria-invalid={erreurs.fin !== undefined}
+                  onChange={(e) => changer('heureFin', e.target.value)}
+                />
+              </div>
+            </div>
+            <ErreurChamp message={erreurs.fin} />
+          </fieldset>
+
+          {/* Durée en direct, calculée sur les instants réels. */}
+          {duree !== null && (
+            <div className="flex items-center gap-2.5 rounded-lg bg-muted px-3.5 py-3">
+              <Clock aria-hidden="true" className="size-5 shrink-0 text-primary" />
+              <p role="status" className="chiffres text-lg font-extrabold">
+                Durée : {formaterDuree(duree)}
+              </p>
+            </div>
+          )}
+
+          {noteVisible ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="note">Note</Label>
+              <Textarea
+                id="note"
+                value={etat.note}
+                onChange={(e) => changer('note', e.target.value)}
               />
             </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="heure-fin">Heure de fin</Label>
-              <Input
-                id="heure-fin"
-                type="time"
-                value={etat.heureFin}
-                aria-invalid={erreurs.fin !== undefined}
-                onChange={(e) => changer('heureFin', e.target.value)}
-              />
-            </div>
-          </div>
-          <ErreurChamp message={erreurs.fin} />
-        </fieldset>
+          ) : (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="-my-2 self-start px-0"
+              onClick={() => setNoteVisible(true)}
+            >
+              <Plus aria-hidden="true" />
+              Ajouter une note
+            </Button>
+          )}
+        </Card>
 
-        {/* Durée en direct, calculée sur les instants réels. */}
-        {duree !== null && (
-          <p role="status" className="text-sm">
-            Durée : {formaterDuree(duree)}
-          </p>
-        )}
+        <MessageErreur message={messageErreur} />
 
-        {noteVisible ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="note">Note</Label>
-            <Textarea
-              id="note"
-              value={etat.note}
-              onChange={(e) => changer('note', e.target.value)}
-            />
-          </div>
-        ) : (
-          <Button
-            type="button"
-            variant="link"
-            className="self-start px-0"
-            onClick={() => setNoteVisible(true)}
-          >
-            Ajouter une note
-          </Button>
-        )}
-
-        {messageErreur && (
-          <p role="alert" className="text-sm text-destructive">
-            {messageErreur}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           <Button type="submit" size="lg" disabled={occupe}>
             {occupe ? 'Enregistrement…' : 'Enregistrer'}
           </Button>
@@ -417,11 +413,12 @@ function Formulaire({
           {activite !== null && (
             <Button
               type="button"
-              variant="destructive"
-              size="lg"
+              variant="ghost"
+              className="mt-2 self-center text-destructive hover:bg-destructive-fond hover:text-destructive"
               disabled={occupe}
               onClick={() => setSuppressionDemandee(true)}
             >
+              <Trash2 aria-hidden="true" />
               Supprimer
             </Button>
           )}
@@ -439,9 +436,11 @@ function Formulaire({
           <AlertDialogHeader>
             <AlertDialogTitle>Enregistrer cette activité ?</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-2">
                 {aConfirmer?.avertissements.map((avertissement) => (
-                  <p key={avertissement}>{avertissement}</p>
+                  <Encadre key={avertissement} type="anomalie">
+                    {avertissement}
+                  </Encadre>
                 ))}
               </div>
             </AlertDialogDescription>
@@ -467,21 +466,12 @@ function Formulaire({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void confirmerSuppression()}>
+            <AlertDialogAction variant="destructive" onClick={() => void confirmerSuppression()}>
               Supprimer
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </>
-  )
-}
-
-function ErreurChamp({ message }: { message: string | undefined }) {
-  if (message === undefined) return null
-  return (
-    <p role="alert" className="text-sm text-destructive">
-      {message}
-    </p>
   )
 }

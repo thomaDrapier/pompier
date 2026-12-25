@@ -21,6 +21,7 @@ import {
   nettoyerReferentiel,
   requeteSql,
   seConnecter,
+  seDeconnecter,
   supprimerCompte,
   veilleDuMois,
   verifierSansDefilementHorizontal,
@@ -87,7 +88,7 @@ test('a) arrivée sur l’accueil ; racine et adresse inconnue y renvoient ; adr
   await expect(page).toHaveURL(/\/accueil$/)
 
   // Déconnecté, une adresse demandée reste prioritaire après la connexion.
-  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await seDeconnecter(page)
   await page.goto('/profil')
   await seConnecter(page, compte.email, compte.motDePasse)
   await expect(page).toHaveURL(/\/profil$/)
@@ -157,7 +158,7 @@ test('c) une intervention en « taux manquant » est comptée et signalée, son 
   const interventions = bloc.getByRole('group', { name: 'Interventions du mois' })
   await expect(interventions).toHaveText('Interventions2 (dont 1 en anomalie) · 1 h 50')
   // Les chiffres sont mis en évidence comme une anomalie.
-  await expect(interventions.locator('.text-destructive').first()).toBeVisible()
+  await expect(interventions.locator('.text-anomalie').first()).toBeVisible()
   await expect(page.getByRole('alert')).toHaveText('1 activité non comptée : taux manquant (1)')
   // Seule la première intervention est rémunérée : 1 h au tarif A.
   await expect(bloc.getByRole('button', { name: /^Rémunération 12,00 €$/ })).toBeVisible()
@@ -198,7 +199,7 @@ test('c2) interventions de 0 h 45 et 1 h 05 : « 2 · 1 h 50 », durée réelle 
   // Durée réelle (D-059) : 0 h 45 + 1 h 05, et non les 1 h 00 + 1 h 15 payées (D-040).
   const interventions = synthese(page).getByRole('group', { name: 'Interventions du mois' })
   await expect(interventions).toHaveText('Interventions2 · 1 h 50')
-  await expect(interventions.locator('.text-destructive')).toHaveCount(0)
+  await expect(interventions.locator('.text-anomalie')).toHaveCount(0)
   await verifierSansDefilementHorizontal(page)
 })
 

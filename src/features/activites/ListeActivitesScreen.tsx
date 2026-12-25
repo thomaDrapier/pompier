@@ -1,25 +1,25 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useLocation, useSearchParams } from 'react-router'
-import { BandeauAnomalies, NombreAvecAnomalies } from '@/components/restitutions'
-import { Badge } from '@/components/ui/badge'
+import { useLocation, useSearchParams } from 'react-router'
+import { EtatVide, MessageErreur, MessageReussite } from '@/components/communs'
+import { NavigationPeriode } from '@/components/navigation'
+import { Page } from '@/components/Page'
+import { BandeauAnomalies, CarteActivite, NombreAvecAnomalies } from '@/components/restitutions'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import type { CalculPeriode } from '@/data/calcul'
-import type { LigneActivite as Activite, LigneNature } from '@/data/conversions'
-import { CATEGORIES } from '@/engine'
-import type { ResultatActivite, TotauxPeriode } from '@/engine'
+import { versNature } from '@/data/conversions'
+import type { LigneNature } from '@/data/conversions'
+import { CATEGORIES, categorieDe } from '@/engine'
+import type { TotauxPeriode } from '@/engine'
 import { useCalculPeriode } from '@/hooks/useCalculPeriode'
 import { useReferentiel } from '@/hooks/useReferentiel'
 import { useRestitutionMois } from '@/hooks/useRestitutions'
-import { formaterDuree, formaterMois, formaterMontant, formaterPlage } from '@/lib/formats'
+import { formaterDuree, formaterMois, formaterMontant } from '@/lib/formats'
 import { bornesDuMois, estMoisValide, moisDe, moisPrecedent, moisSuivant } from '@/lib/temps'
-import { ADRESSES, adresseListe, lireEtatNavigation } from '@/routes/adresses'
-import type { EtatNavigation } from '@/routes/adresses'
-
-const LIBELLES_ANOMALIE = {
-  taux_manquant: 'Taux manquant',
-  chevauchement_astreintes: 'Chevauchement d’astreintes',
-} as const
+import { adresseListe, lireEtatNavigation } from '@/routes/adresses'
 
 // Liste des activités d'un mois (spécifications des écrans, section 2).
 // Le mois et le filtre sont dans l'adresse (?mois=2026-06&nature=…) : ils sont
@@ -64,32 +64,23 @@ export function ListeActivitesScreen() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 pb-24">
-      <h1 className="text-xl font-semibold">Activités</h1>
+    <Page titre="Activités" retourSaisie={adresseCourante}>
+      <MessageReussite message={message} />
 
-      {message && (
-        <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">
-          {message}
-        </p>
-      )}
+      <NavigationPeriode
+        libelle="Mois"
+        titre={formaterMois(mois)}
+        precedent="Mois précédent"
+        suivant="Mois suivant"
+        onPrecedent={() => allerAuMois(moisPrecedent(mois))}
+        onSuivant={() => allerAuMois(moisSuivant(mois))}
+      />
 
-      <nav aria-label="Mois" className="flex items-center justify-between gap-2">
-        <Button variant="outline" onClick={() => allerAuMois(moisPrecedent(mois))}>
-          Mois précédent
-        </Button>
-        <h2 className="text-center font-medium capitalize">{formaterMois(mois)}</h2>
-        <Button variant="outline" onClick={() => allerAuMois(moisSuivant(mois))}>
-          Mois suivant
-        </Button>
-      </nav>
-
-      <div className="flex flex-col gap-1">
-        <label htmlFor="filtre-nature" className="text-sm font-medium">
-          Nature
-        </label>
-        <select
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="filtre-nature">Nature</Label>
+        <NativeSelect
           id="filtre-nature"
-          className="h-9 rounded-md border bg-background px-2 text-sm"
+          className="bg-card"
           value={filtre ?? ''}
           onChange={(e) => filtrer(e.target.value)}
         >
@@ -101,7 +92,7 @@ export function ListeActivitesScreen() {
               {nature.actif ? nature.libelle : `${nature.libelle} (Archivée)`}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
       {(enChargement || restitution.enChargement) && !erreur && !restitution.erreur && (
@@ -111,11 +102,13 @@ export function ListeActivitesScreen() {
       )}
 
       {(erreur || restitution.erreur) && (
-        <div className="flex flex-col items-start gap-2">
-          <p role="alert" className="text-sm text-destructive">
-            Les activités n’ont pas pu être chargées. Vérifiez votre connexion.
-          </p>
-          <Button variant="outline" onClick={() => queryClient.refetchQueries()}>
+        <div className="flex flex-col gap-3">
+          <MessageErreur message="Les activités n’ont pas pu être chargées. Vérifiez votre connexion." />
+          <Button
+            variant="outline"
+            className="self-start"
+            onClick={() => queryClient.refetchQueries()}
+          >
             Réessayer
           </Button>
         </div>
@@ -133,19 +126,7 @@ export function ListeActivitesScreen() {
           />
         </>
       )}
-
-      {/* Toujours visible, en bas de l'écran, à portée du pouce. */}
-      <div className="fixed inset-x-0 bottom-0 border-t bg-background p-3">
-        <Button asChild size="lg" className="mx-auto flex w-full max-w-xl">
-          <Link
-            to={ADRESSES.nouvelleActivite}
-            state={{ retour: adresseCourante } satisfies EtatNavigation}
-          >
-            Nouvelle activité
-          </Link>
-        </Button>
-      </div>
-    </main>
+    </Page>
   )
 }
 
@@ -173,27 +154,36 @@ function TotauxMois({
         natures.findIndex((nature) => nature.id === b.natureId),
     )
   return (
-    <section aria-label="Totaux du mois" className="rounded-md border p-3 text-sm">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-        <dt className="text-muted-foreground">Montant total</dt>
-        <dd className="text-right font-semibold">{formaterMontant(totaux.montants.totalCentimes)}</dd>
-        <dt className="text-muted-foreground">Astreinte nette</dt>
-        <dd className="text-right font-semibold">{formaterDuree(totaux.astreintes.dureeNetteMin)}</dd>
-        <dt className="text-muted-foreground">Interventions</dt>
-        <dd className="text-right">
-          <NombreAvecAnomalies
-            nombre={totaux.interventions.nombre}
-            enAnomalie={totaux.interventions.enAnomalie}
-          />
-        </dd>
-        {parNature.map((detail) => (
-          <div key={detail.natureId} className="contents">
-            <dt className="text-muted-foreground">{libelleNature(natures, detail.natureId)}</dt>
-            <dd className="text-right">{detail.nombre}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <Card asChild taille="grande">
+      <section aria-label="Totaux du mois">
+        <dl className="chiffres grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 text-sm">
+          <dt className="font-semibold">Montant total</dt>
+          <dd className="text-right text-2xl font-extrabold">
+            {formaterMontant(totaux.montants.totalCentimes)}
+          </dd>
+          <dt className="text-secondary-foreground">Astreinte nette</dt>
+          <dd className="text-right text-base font-bold">
+            {formaterDuree(totaux.astreintes.dureeNetteMin)}
+          </dd>
+          <dt className="text-secondary-foreground">Interventions</dt>
+          <dd className="text-right text-base">
+            <NombreAvecAnomalies
+              nombre={totaux.interventions.nombre}
+              enAnomalie={totaux.interventions.enAnomalie}
+            />
+          </dd>
+          {parNature.length > 0 && (
+            <div aria-hidden="true" className="col-span-2 my-1 border-t border-separateur" />
+          )}
+          {parNature.map((detail) => (
+            <div key={detail.natureId} className="contents">
+              <dt className="text-muted-foreground">{libelleNature(natures, detail.natureId)}</dt>
+              <dd className="text-right font-medium">{detail.nombre}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </Card>
   )
 }
 
@@ -209,12 +199,11 @@ function Lignes({
   adresseCourante: string
 }) {
   if (calcul.activites.length === 0) {
-    return <p className="text-muted-foreground">Aucune activité ce mois-ci</p>
+    return <EtatVide>Aucune activité ce mois-ci</EtatVide>
   }
 
-  const interventions = new Set(
-    natures.filter((nature) => nature.est_intervention).map((nature) => nature.id),
-  )
+  // Catégorie de chaque nature : couleur de la pastille, étiquette « Intervention ».
+  const categories = new Map(natures.map((nature) => [nature.id, categorieDe(versNature(nature))]))
   // La plus récente en premier ; le filtre ne s'applique qu'aux lignes.
   const lignes = calcul.activites
     .map((activite, index) => ({ activite, resultat: calcul.resultats[index] }))
@@ -222,65 +211,35 @@ function Lignes({
     .toReversed()
 
   if (lignes.length === 0) {
-    return <p className="text-muted-foreground">Aucune activité de cette nature ce mois-ci</p>
+    return <EtatVide>Aucune activité de cette nature ce mois-ci</EtatVide>
   }
 
   return (
-    <ul className="flex flex-col gap-2" aria-label="Activités du mois">
-      {lignes.map(({ activite, resultat }) => (
-        <li key={activite.id}>
-          <LigneActivite
-            activite={activite}
-            resultat={resultat}
-            nature={libelleNature(natures, activite.activity_type_id)}
-            estIntervention={interventions.has(activite.activity_type_id)}
-            adresseCourante={adresseCourante}
-          />
-        </li>
-      ))}
+    <ul className="flex flex-col gap-2.5" aria-label="Activités du mois">
+      {lignes.map(({ activite, resultat }) => {
+        const categorie = categories.get(activite.activity_type_id) ?? 'autre'
+        return (
+          <li key={activite.id}>
+            <CarteActivite
+              id={activite.id}
+              retour={adresseCourante}
+              categorie={categorie}
+              nature={libelleNature(natures, activite.activity_type_id)}
+              debut={new Date(activite.debut)}
+              fin={new Date(activite.fin)}
+              duree={formaterDuree(resultat.dureeNetteMin)}
+              montantCentimes={resultat.montantCentimes}
+              statut={resultat.statut}
+              detail={
+                resultat.estAstreinte
+                  ? `déclarée ${formaterDuree(resultat.dureeDeclareeMin)} · déduite ${formaterDuree(resultat.dureeDeduiteMin)} · nette ${formaterDuree(resultat.dureeNetteMin)}`
+                  : undefined
+              }
+              estIntervention={categorie === 'intervention'}
+            />
+          </li>
+        )
+      })}
     </ul>
-  )
-}
-
-function LigneActivite({
-  activite,
-  resultat,
-  nature,
-  estIntervention,
-  adresseCourante,
-}: {
-  activite: Activite
-  resultat: ResultatActivite
-  nature: string
-  estIntervention: boolean
-  adresseCourante: string
-}) {
-  return (
-    <Link
-      to={ADRESSES.activite(activite.id)}
-      state={{ retour: adresseCourante } satisfies EtatNavigation}
-      className="flex flex-col gap-1 rounded-md border p-3 text-sm hover:bg-muted"
-    >
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-medium">{nature}</span>
-        <span className="font-semibold">
-          {resultat.montantCentimes === null ? '—' : formaterMontant(resultat.montantCentimes)}
-        </span>
-      </span>
-      <span>{formaterPlage(new Date(activite.debut), new Date(activite.fin))}</span>
-      <span className="text-muted-foreground">
-        {resultat.estAstreinte
-          ? `déclarée ${formaterDuree(resultat.dureeDeclareeMin)} · déduite ${formaterDuree(resultat.dureeDeduiteMin)} · nette ${formaterDuree(resultat.dureeNetteMin)}`
-          : formaterDuree(resultat.dureeNetteMin)}
-      </span>
-      {(estIntervention || resultat.statut !== 'ok') && (
-        <span className="flex flex-wrap gap-1">
-          {estIntervention && <Badge variant="secondary">Intervention</Badge>}
-          {resultat.statut !== 'ok' && (
-            <Badge variant="destructive">{LIBELLES_ANOMALIE[resultat.statut]}</Badge>
-          )}
-        </span>
-      )}
-    </Link>
   )
 }

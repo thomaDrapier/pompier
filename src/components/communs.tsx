@@ -1,9 +1,9 @@
-// Éléments communs aux écrans d'administration et du profil : messages,
-// champs et boîte de confirmation. Composants shadcn/ui par défaut, sans
-// travail graphique (D-014).
+// Éléments communs à tous les écrans : messages, champs, sections et boîte de
+// confirmation. Couleurs et tailles viennent du thème (src/index.css, D-067).
 
 import { useId, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,17 +15,53 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { MESSAGES_COMMUNS } from '@/lib/messages'
+import { cn } from '@/lib/utils'
+
+const ENCADRES = {
+  reussite: { classes: 'bg-menthe text-menthe-texte', Icone: CircleCheck },
+  information: { classes: 'bg-lavande text-lavande-texte', Icone: Info },
+  anomalie: { classes: 'bg-anomalie-fond text-anomalie', Icone: TriangleAlert },
+  erreur: { classes: 'bg-destructive-fond text-destructive', Icone: CircleAlert },
+} as const
+
+/**
+ * Encadré de message : couleur et icône selon le type, jamais la couleur
+ * seule (D-067). « anomalie » (ambre) : anomalies et avertissements ;
+ * « erreur » (rouge) : erreurs de saisie, de réseau ou refus de la base.
+ */
+export function Encadre({
+  type,
+  role,
+  children,
+}: {
+  type: keyof typeof ENCADRES
+  role?: 'status' | 'alert'
+  children: ReactNode
+}) {
+  const { classes, Icone } = ENCADRES[type]
+  return (
+    <div
+      role={role}
+      className={cn('flex items-start gap-2.5 rounded-lg px-3.5 py-3 text-sm font-medium', classes)}
+    >
+      <Icone aria-hidden="true" className="size-5 shrink-0" />
+      <p className="min-w-0 flex-1 text-pretty">{children}</p>
+    </div>
+  )
+}
 
 /** Message de réussite, en haut de l'écran (spécifications, règles communes). */
-export function MessageReussite({ message }: { message: string | null }) {
-  if (message === null) return null
+export function MessageReussite({ message }: { message: string | null | undefined }) {
+  if (message === null || message === undefined) return null
   return (
-    <p role="status" className="rounded-md border bg-muted px-3 py-2 text-sm">
+    <Encadre type="reussite" role="status">
       {message}
-    </p>
+    </Encadre>
   )
 }
 
@@ -33,9 +69,29 @@ export function MessageReussite({ message }: { message: string | null }) {
 export function MessageErreur({ message }: { message: string | null | undefined }) {
   if (message === null || message === undefined) return null
   return (
-    <p role="alert" className="text-sm text-destructive">
+    <Encadre type="erreur" role="alert">
+      {message}
+    </Encadre>
+  )
+}
+
+/** Erreur d'un champ de saisie, sous le champ. */
+export function ErreurChamp({ message }: { message: string | undefined }) {
+  if (message === undefined) return null
+  return (
+    <p role="alert" className="flex items-start gap-1.5 text-sm font-medium text-destructive">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       {message}
     </p>
+  )
+}
+
+/** Liste vide, sur une carte (« Aucune activité ce mois-ci »…). */
+export function EtatVide({ children }: { children: ReactNode }) {
+  return (
+    <Card className="items-center py-6 text-center text-secondary-foreground">
+      <p>{children}</p>
+    </Card>
   )
 }
 
@@ -44,9 +100,9 @@ export function EtatLecture({ enChargement, erreur }: { enChargement: boolean; e
   const queryClient = useQueryClient()
   if (erreur) {
     return (
-      <div className="flex flex-col items-start gap-2">
+      <div className="flex flex-col gap-3">
         <MessageErreur message={MESSAGES_COMMUNS.erreurChargement} />
-        <Button variant="outline" onClick={() => queryClient.refetchQueries()}>
+        <Button variant="outline" className="self-start" onClick={() => queryClient.refetchQueries()}>
           Réessayer
         </Button>
       </div>
@@ -80,7 +136,7 @@ export function ChampTexte({
 }) {
   const id = useId()
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{libelle}</Label>
       <Input
         id={id}
@@ -90,7 +146,7 @@ export function ChampTexte({
         aria-invalid={erreur !== undefined}
         onChange={(e) => onChange(e.target.value)}
       />
-      <MessageErreur message={erreur} />
+      <ErreurChamp message={erreur} />
     </div>
   )
 }
@@ -128,11 +184,10 @@ export function ChampListe({
 }) {
   const id = useId()
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{libelle}</Label>
-      <select
+      <NativeSelect
         id={id}
-        className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-50"
         value={valeur}
         disabled={desactive}
         aria-invalid={erreur !== undefined}
@@ -145,8 +200,8 @@ export function ChampListe({
             {option.libelle}
           </option>
         ))}
-      </select>
-      <MessageErreur message={erreur} />
+      </NativeSelect>
+      <ErreurChamp message={erreur} />
     </div>
   )
 }
@@ -154,12 +209,14 @@ export function ChampListe({
 /**
  * Boîte de confirmation de l'application (jamais celle du navigateur).
  * `paragraphes` : le texte de la confirmation, tel que dans les spécifications.
+ * `suppression` : bouton de confirmation en rouge, distinct du bouton principal.
  */
 export function Confirmation({
   ouverte,
   titre,
   paragraphes,
   action,
+  suppression = false,
   onConfirmer,
   onAnnuler,
 }: {
@@ -168,6 +225,7 @@ export function Confirmation({
   paragraphes: readonly string[]
   /** Libellé du bouton de confirmation (« Supprimer », « Confirmer »). */
   action: string
+  suppression?: boolean
   onConfirmer: () => void
   onAnnuler: () => void
 }) {
@@ -191,7 +249,12 @@ export function Confirmation({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Annuler</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirmer}>{action}</AlertDialogAction>
+          <AlertDialogAction
+            variant={suppression ? 'destructive' : 'default'}
+            onClick={onConfirmer}
+          >
+            {action}
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -212,23 +275,47 @@ export function BoutonsFormulaire({
   desactive?: boolean
 }) {
   return (
-    <div className="flex gap-2">
-      <Button type="submit" disabled={occupe || desactive}>
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" className="flex-auto" disabled={occupe || desactive}>
         {occupe ? 'Enregistrement…' : 'Enregistrer'}
       </Button>
-      <Button type="button" variant="outline" onClick={onAnnuler}>
+      <Button type="button" variant="outline" className="flex-auto" onClick={onAnnuler}>
         Annuler
       </Button>
     </div>
   )
 }
 
-/** Cadre d'une section d'écran, avec son titre. */
-export function Section({ titre, children }: { titre: string; children: ReactNode }) {
+/**
+ * Section d'écran, avec son titre. `carte` : la section entière est une carte
+ * (Profil : une carte par rubrique) ; sinon, le titre est posé sur le fond et
+ * le contenu apporte ses propres cartes (administration).
+ */
+export function Section({
+  titre,
+  carte = false,
+  children,
+}: {
+  titre: string
+  carte?: boolean
+  children: ReactNode
+}) {
+  const contenu = (
+    <>
+      <h2 className="titre-section">{titre}</h2>
+      {children}
+    </>
+  )
+  if (carte) {
+    return (
+      <Card asChild taille="grande">
+        <section aria-label={titre}>{contenu}</section>
+      </Card>
+    )
+  }
   return (
     <section aria-label={titre} className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">{titre}</h2>
-      {children}
+      {contenu}
     </section>
   )
 }

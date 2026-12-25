@@ -162,7 +162,7 @@
   - docs/specifications_ecrans.md décrit le fonctionnement de chaque écran (contenu affiché, champs, actions, messages, navigation), pas son apparence. Il est rédigé dans le projet Claude, écran par écran, avant le développement de chaque écran.
   - Le design (identité visuelle, maquettes) fera l'objet d'un projet distinct après le J5.
 - **Conséquences** : cahier des charges v1.7 (section 8) ; CLAUDE.md (méthode).
-- **Statut** : intégrée au cahier des charges v1.7
+- **Statut** : intégrée au cahier des charges v1.7 ; modifiée par D-067
 
 ## D-015 — Choix techniques de la couche de données (étape 1.2a)
 - **Date** : 14/11/2026
@@ -811,7 +811,7 @@
   2. Accueil : quand le nombre d'interventions comprend des anomalies, toute la ligne est en rouge et seul le nombre est précisé : « 3 (dont 1 en anomalie) · 2 h 50 ». La durée comprend aussi ces interventions (D-059), d'où la mise en évidence commune.
   3. Seed : une seule nature d'intervention, code `INTER`, libellé « Intervention » (les natures VSAV, FPT et VRID sont retirées ; l'ordre des natures suivantes est décalé). Aucune migration : le schéma ne change pas, et la base de recette, sans seed (D-048), n'est pas concernée.
   4. Liste des activités : le filtre ne connaît plus que « Toutes » et les natures ; toute autre valeur de `?nature=`, dont `interventions`, est ignorée.
-- **Statut** : à valider (point 2 : présentation d'une anomalie dans la ligne « Interventions », non spécifiée)
+- **Statut** : validée ; point 2 modifié par D-067 (anomalies en ambre)
 
 ## D-062 — Droits explicites sur les tables
 - **Date** : 25/12/2026
@@ -872,4 +872,32 @@
   5. `concurrency` (groupe `production`, `cancel-in-progress: false`) : une publication en cours n'est jamais annulée. Si plusieurs étiquettes attendent, GitHub ne garde que la plus récente en attente.
   6. Les références de secrets et de variables sont contrôlées par liste autorisée, propre à chaque workflow (`tests/ci/verifier-workflow.ts`) : tout autre nom fait échouer les tests.
 - **Conséquences** : `.github/workflows/controles.yml`, `.github/workflows/recette.yml`, `.github/workflows/production.yml`, `scripts/ci/`, `tests/ci/`, `tsconfig.tests.json`, `docs/architecture-recette.html`, README. Aucun impact métier.
+- **Statut** : validée
+
+## D-067 — Design provisoire avant la première mise en production
+- **Date** : 25/12/2026
+- **Origine** : projet Claude
+- **Contexte** : D-014 reportait tout travail graphique après le J5. Le porteur veut une interface présentable avant la première publication en production et l'arrivée des testeurs.
+- **Décision** :
+  1. Un design provisoire, inspiré des maquettes Figma (Connexion A, Accueil A, Rémunération, Astreintes), est appliqué à tous les écrans. Il ne change ni les fonctions ni les règles de calcul.
+  2. Le menu passe en bas de l'écran, avec cinq entrées. La déconnexion et l'accès à l'administration se font depuis Profil.
+  3. Les anomalies sont présentées en ambre avec une icône ; le rouge d'erreur est réservé aux erreurs et aux suppressions. Remplace la présentation en rouge du point 2 de D-061 ; le texte « 3 (dont 1 en anomalie) · 2 h 50 » est validé.
+  4. Les éléments des maquettes absents des spécifications ne sont pas développés.
+  5. La première publication en production attend la validation du design par le porteur sur la recette.
+  6. Le design complet reste un projet distinct après le J5.
+- **Conséquences** : modifie D-014 et D-061 ; cahier des charges v1.32 (sections 8 et 13) ; spécifications des écrans v1.6 (1, 5, 7 et 10) ; CLAUDE.md. Aucun impact sur le moteur ni sur la base.
+- **Statut** : intégrée au cahier des charges v1.32
+
+## D-068 — Choix techniques du design provisoire
+- **Date** : 25/12/2026
+- **Origine** : Claude Code
+- **Contexte** : application de D-067 (branche `feat/j4-2-design-provisoire`).
+- **Décision** :
+  1. Tout le thème est dans `src/index.css` (couleurs, arrondis, ombres, hauteur du menu, styles de titres et de montants). Les écrans n'utilisent que ces variables, jamais une couleur en dur. Le bloc du mode sombre, jamais activé, est supprimé.
+  2. Les composants shadcn/ui existants sont adaptés sur place, et les éléments répétés sont écrits une seule fois : `Page` (fond, titre, largeur, place du menu, bouton flottant), `MenuPrincipal`, `navigation.tsx` (sélecteurs en pilule, périodes), `communs.tsx` et `restitutions.tsx`. Option écartée : habiller chaque écran séparément, au risque que les écrans divergent.
+  3. Clavier du téléphone : `interactive-widget=resizes-visual` dans `index.html`. Le clavier recouvre le menu au lieu de le remonter au-dessus des champs.
+  4. Reconnexion : la déconnexion ne se fait plus que depuis Profil, et l'application ramène après connexion à l'écran quitté ; toute reconnexion aurait donc mené à Profil. Après une déconnexion volontaire, la connexion suivante mène à l'Accueil, comme le prévoient les spécifications (section 1). Une session expirée ramène toujours à l'écran demandé (D-016).
+  5. Astreintes : les trois cartes Déclarée, Déduite et Nette sont masquées aux lecteurs d'écran, qui lisent les trois durées en une seule phrase.
+  6. Graphique : deux des trois couleurs demandées ont moins de 3:1 de contraste avec le blanc et se distinguent mal pour certains daltoniens. La séparation blanche entre les segments, la légende et le tableau portent la même information.
+- **Conséquences** : `src/index.css`, `src/components/`, `src/features/`, `src/routes/gardes.tsx`, `src/hooks/useDeconnexion.ts`, `src/features/auth/`, `index.html`, `vite.config.ts`, `public/` (icônes), `tests/e2e/presentation.spec.ts`. Aucun impact métier.
 - **Statut** : validée

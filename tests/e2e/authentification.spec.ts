@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { creerCompte } from '../helpers/comptes.ts'
-import { lienDeReinitialisation, seConnecter, supprimerCompte } from './aides.ts'
+import { lienDeReinitialisation, seConnecter, seDeconnecter, supprimerCompte } from './aides.ts'
 
 function compte(): { email: string; motDePasse: string } {
   const email = process.env.E2E_EMAIL
@@ -58,7 +58,7 @@ test('la déconnexion ramène à l’écran de connexion', async ({ page }) => {
   await seConnecter(page, email, motDePasse)
   await expect(page.getByRole('heading', { name: 'Accueil', exact: true })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await seDeconnecter(page)
 
   await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible()
   // Après rechargement, toujours déconnecté (session supprimée du navigateur).
@@ -156,7 +156,7 @@ test('réinitialisation complète : demande, e-mail, lien, nouveau mot de passe,
     await expect(page).toHaveURL(/\/accueil$/)
 
     // 4. Déconnexion, puis connexion : l'ancien mot de passe est refusé, le nouveau accepté.
-    await page.getByRole('button', { name: 'Se déconnecter' }).click()
+    await seDeconnecter(page)
     await expect(page.getByRole('heading', { name: 'Connexion' })).toBeVisible()
     await seConnecter(page, compteDedie.email, compteDedie.motDePasse)
     await expect(page.getByRole('alert')).toHaveText('Identifiants incorrects')

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { MessageErreur } from '@/components/communs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -36,9 +37,9 @@ export function ConnexionScreen({ onMotDePasseOublie }: { onMotDePasseOublie: ()
   }
 
   return (
-    <EcranAuth titre="Connexion" description="SPV Activités">
+    <EcranAuth titre="Connexion">
       <form onSubmit={seConnecter} className="flex flex-col gap-4" noValidate>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">E-mail</Label>
           <Input
             id="email"
@@ -50,7 +51,7 @@ export function ConnexionScreen({ onMotDePasseOublie }: { onMotDePasseOublie: ()
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="mot-de-passe">Mot de passe</Label>
           <Input
             id="mot-de-passe"
@@ -61,11 +62,7 @@ export function ConnexionScreen({ onMotDePasseOublie }: { onMotDePasseOublie: ()
             onChange={(e) => setMotDePasse(e.target.value)}
           />
         </div>
-        {erreur && (
-          <p role="alert" className="text-sm text-destructive">
-            {erreur}
-          </p>
-        )}
+        <MessageErreur message={erreur} />
         <Button type="submit" size="lg" disabled={envoi || !email || !motDePasse}>
           {envoi ? 'Connexion…' : 'Se connecter'}
         </Button>

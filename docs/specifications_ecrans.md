@@ -4,26 +4,27 @@
 
 | | |
 |---|---|
-| **Version** | 1.5 |
-| **Date** | 11/12/2026 |
+| **Version** | 1.6 |
+| **Date** | 25/12/2026 |
 | **Écrans spécifiés** | Liste des activités, Saisie / modification (J1) ; Profil, Administration › Grades, Natures, Grille de taux (J2) ; Accueil, Astreintes, Rémunération (J3) ; Administration › Casernes (v1.4) |
 
 ## 1. Règles communes
 
-- **Niveau de finition :** composants shadcn/ui par défaut, mise en page simple ; mobile first, utilisable à une main (D-014, section 5 du cahier des charges).
+- **Niveau de finition :** design provisoire inspiré des maquettes Figma, commun à tous les écrans (D-067) ; mobile first, utilisable à une main (section 5 du cahier des charges). Le design complet viendra après le J5 (D-014).
 - **Formats :** dates en français (« ven. 26/06/2026 »), heures sur 24 h, fuseau Europe/Paris ; durées « 3 h 15 » ; montants « 15,50 € ».
 - **Hors ligne :** message clair (bandeau existant) ; aucun enregistrement possible ; le formulaire en cours conserve sa saisie.
 - **Confirmations :** boîte de dialogue de l'application (composant shadcn/ui), jamais une boîte de dialogue du navigateur.
-- **En-tête et menu :** bouton de déconnexion dans l'en-tête. Un menu de navigation, toujours accessible et utilisable à une main, propose, dans cet ordre, « Accueil », « Activités », « Astreintes », « Rémunération », « Profil » et, pour l'administrateur seulement, « Administration ». L'e-mail de l'utilisateur n'est jamais affiché dans l'en-tête.
+- **Menu (D-067) :** pas d'en-tête ; chaque écran affiche son titre. Un menu fixe en bas de l'écran, sur téléphone comme sur ordinateur, propose cinq entrées, dans cet ordre : « Accueil », « Activités », « Astreintes », « Rémunération » (affiché « Rémunér. »), « Profil ». L'entrée de l'écran affiché est mise en évidence ; « Profil » le reste sur les adresses `/admin/…`. Le menu ne cache ni contenu ni bouton.
+- **Déconnexion et administration :** depuis Profil seulement (5.4 et 5.5). Après une déconnexion, la connexion suivante mène à l'Accueil.
 - **Navigation :** un utilisateur non connecté qui ouvre une adresse protégée est renvoyé vers la connexion, puis vers l'adresse demandée après connexion. Après connexion, l'écran d'arrivée est l'Accueil (`/accueil`) ; la racine du site et toute adresse inconnue renvoient vers `/accueil`. Le bouton « retour » du téléphone fonctionne entre les écrans.
 - **Administrateur :** profil dont le rôle est `admin` et qui est actif (même règle que la fonction `is_admin()` de la base).
-- **Accès réservé :** un utilisateur qui n'est pas administrateur et ouvre une adresse `/admin/…` voit le message « Accès réservé à l'administrateur » et un bouton « Retour aux activités ». Masquer le menu n'est qu'un confort : la protection est assurée par la base (RLS).
+- **Accès réservé :** un utilisateur qui n'est pas administrateur et ouvre une adresse `/admin/…` voit le message « Accès réservé à l'administrateur » et un bouton « Retour aux activités ». Masquer l'accès à l'administration n'est qu'un confort : la protection est assurée par la base (RLS).
 - **Messages de réussite :** affichés en haut de l'écran concerné (« Grade ajouté », etc.).
 - **Erreur réseau ou serveur :** message ; le formulaire en cours conserve sa saisie.
 - **Dates d'effet :** une date est « passée » si elle est antérieure ou égale à la date du jour à Paris ; « future » sinon.
 - **Taux :** affichés « 12,00 €/h » ; saisis en euros, 2 décimales au plus, positifs ou nuls (D-027).
 - **Détails dépliables :** un toucher sur un chiffre ou une ligne marqué comme dépliable affiche son détail sous lui ; un second toucher le replie.
-- **Anomalies :** un chiffre qui inclut des anomalies est mis en évidence comme une anomalie (par exemple en rouge) et précisé par « dont N en anomalie » (D-034).
+- **Anomalies :** un chiffre qui inclut des anomalies est mis en évidence comme une anomalie et précisé par « dont N en anomalie » (D-034). Toute anomalie (« Taux manquant », chevauchement d'astreintes, grade ou code de tarif manquant) est présentée en ambre avec une icône d'avertissement, jamais par la couleur seule ; le rouge est réservé aux erreurs et aux suppressions (D-067).
 - **Périodes :** semaine ISO (lundi à dimanche) et mois calendaire, en heure de Paris. La vue et la période choisies sont conservées dans l'adresse ; une valeur invalide est ignorée (période en cours).
 - **Ventilation (D-033) :** les durées d'astreinte sont réparties sur chaque période traversée ; les montants, et toute autre activité, sont rattachés à la période de début. Une astreinte à cheval sur deux périodes porte la mention « à cheval ».
 - **Totaux :** montants : activités au statut « ok » (D-011) ; durées d'astreinte : statuts « ok » et « taux manquant » (D-035) ; nombre d'interventions : toutes (D-034).
@@ -124,8 +125,11 @@ Connexion, mot de passe oublié, nouveau mot de passe : fonctionnement inchangé
 **5.4 Compte**
 - « Changer le mot de passe » : envoie le lien de réinitialisation (mécanisme existant) ; message « Un lien de réinitialisation vous a été envoyé par e-mail. »
 - « Exporter mes données » (J4, non développé à ce stade).
-- « Se déconnecter ».
+- « Se déconnecter » : seul endroit de l'application où l'on se déconnecte (D-067).
 - Version de l'application, en bas de l'écran.
+
+**5.5 Administration (administrateur uniquement, D-067)**
+- Carte « Administration », affichée au-dessus de « Compte » : ouvre `/admin`. Elle n'apparaît jamais pour un autre utilisateur.
 
 ## 6. Administration (administrateur uniquement)
 
@@ -182,10 +186,10 @@ Deux onglets, conservés dans l'adresse (`?vue=tarifs` par défaut, `?vue=coeffi
 
 **Objectif :** voir l'essentiel du mois en cours et saisir rapidement.
 
-**Contenu** (mois en cours, heure de Paris, sans navigation entre les mois) :
+**Contenu** (mois en cours, heure de Paris, sans navigation entre les mois), dans cet ordre : la rémunération en grand ; dessous, côte à côte, l'astreinte nette et les interventions ; puis les bandeaux (D-067).
+- **Rémunération totale** (activités « ok »). Dépliable : trois lignes « Astreintes », « Interventions », « Autres activités », avec leur montant ; chacune dépliable par nature (montant et nombre d'activités).
 - **Astreinte nette du mois** (part des heures qui se déroule dans le mois, D-033). Toucher : ouvre l'écran Astreintes, vue Mois, sur le mois en cours.
 - **Interventions :** nombre total (règle « Anomalies ») et durée réelle totale, interventions en « taux manquant » comprises, rattachées au mois où elles commencent : « 5 · 4 h 30 » (D-059). Pas de détail dépliable (D-060). Mois sans intervention : « 0 · 0 h 00 ».
-- **Rémunération totale** (activités « ok »). Dépliable : trois lignes « Astreintes », « Interventions », « Autres activités », avec leur montant ; chacune dépliable par nature (montant et nombre d'activités).
 - Bandeau d'anomalie, s'il y en a : « N activité(s) non comptée(s) : taux manquant (x), chevauchement d'astreintes (y) ».
 - Si une astreinte du mois déborde sur un mois voisin : « N astreinte(s) à cheval sur deux mois : heures réparties, montant compté sur le mois de début. »
 - Sans grade en vigueur : « Renseignez votre grade dans votre profil pour calculer vos montants. », avec un lien vers `/profil`.
@@ -242,3 +246,4 @@ Deux onglets, conservés dans l'adresse (`?vue=tarifs` par défaut, `?vue=coeffi
 | 1.3 | 17/11/2026 | Écrans du J3 : Accueil (écran d'arrivée), Astreintes, Rémunération (semaine, mois, historique 12 mois glissants et année civile) ; menu complété ; règles communes (détails dépliables, anomalies, périodes, ventilation, totaux, catégories) ; interventions dans la liste ; case « Est une intervention ». Décisions D-032 à D-035. |
 | 1.4 | 11/12/2026 | Paramètres devient Profil (`/profil`, ancienne adresse renvoyée) : identité et caserne, un seul grade visible (changer de grade, corriger), taux d'indemnisation, compte. Administration : Natures (mode de calcul, code de tarif obligatoire pour une nature à taux fixe, verrou commun), Grille de taux (tarifs de base et coefficients, validation renforcée « JE VALIDE »), nouvel onglet Casernes. Décisions D-050, D-054 à D-057. |
 | 1.5 | 11/12/2026 | Accueil : durée réelle des interventions, détail par nature d'intervention retiré ; liste des activités : filtre « Interventions » retiré. Décisions D-059 et D-060. |
+| 1.6 | 25/12/2026 | Design provisoire : menu en bas de l'écran, déconnexion et accès à l'administration depuis Profil, anomalies en ambre, ordre des cartes de l'Accueil. Décision D-067. |

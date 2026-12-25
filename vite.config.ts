@@ -31,8 +31,9 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        theme_color: '#171717',
-        background_color: '#ffffff',
+        // Fond général de l'application (variable --background de src/index.css).
+        theme_color: '#fbf7f4',
+        background_color: '#fbf7f4',
         // Icônes générées par « npm run generate-pwa-assets » (voir pwa-assets.config.ts)
         icons: [
           { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },

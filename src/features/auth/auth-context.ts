@@ -12,6 +12,11 @@ export type EtatAuth = {
   recuperationMotDePasse: boolean
   // À appeler une fois le nouveau mot de passe enregistré.
   terminerRecuperation: () => void
+  // Vrai après une déconnexion demandée par l'utilisateur, jusqu'à la connexion
+  // suivante : celle-ci mène alors à l'accueil, et non à l'écran quitté.
+  deconnexionVolontaire: boolean
+  // À appeler juste avant de fermer la session (voir useDeconnexion).
+  annoncerDeconnexion: () => void
 }
 
 export const AuthContext = createContext<EtatAuth | null>(null)

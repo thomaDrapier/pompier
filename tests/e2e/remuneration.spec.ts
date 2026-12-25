@@ -20,6 +20,7 @@ import {
   nettoyerReferentiel,
   requeteSql,
   seConnecter,
+  seDeconnecter,
   supprimerCompte,
   verifierSansDefilementHorizontal,
 } from './aides.ts'
@@ -170,7 +171,9 @@ test('e) le total du mois est égal à la rémunération totale de l’accueil',
   await menu.getByRole('link', { name: 'Rémunération' }).click()
   // Vue Mois par défaut, sur le mois en cours.
   await expect(total(page)).toContainText('Total30,00 €')
-  await expect(menu.getByRole('link').nth(3)).toHaveText('Rémunération')
+  // Libellé abrégé à l'écran, nom complet pour les lecteurs d'écran (D-067).
+  await expect(menu.getByRole('link').nth(3)).toHaveText('Rémunér.')
+  await expect(menu.getByRole('link').nth(3)).toHaveAccessibleName('Rémunération')
 })
 
 test('f) administration : nature d’intervention, exclusion des deux cases, indicateur verrouillé après usage, comptage', async ({
@@ -233,7 +236,7 @@ test('f) administration : nature d’intervention, exclusion des deux cases, ind
   // L'activité de l'utilisateur compte dans ses interventions ; une nature
   // d'intervention est payée aux tarifs des interventions (D-040, D-041) :
   // elle n'est pas en anomalie.
-  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await seDeconnecter(page)
   await page.goto('/accueil')
   await seConnecter(page, utilisateur.email, utilisateur.motDePasse)
   // Nombre et durée réelle (D-059).

@@ -1,16 +1,21 @@
 import { useState, type FormEvent } from 'react'
+import { ChevronRight, KeyRound, LogOut, Settings } from 'lucide-react'
+import { Link } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import {
   BoutonsFormulaire,
   ChampListe,
   ChampTexte,
   Confirmation,
+  Encadre,
   EtatLecture,
   MessageErreur,
   MessageReussite,
   Section,
 } from '@/components/communs'
+import { Page } from '@/components/Page'
 import { dateAConfirmer, dateParis, gradeALaDate } from '@/data/affichage-referentiel'
 import type {
   LigneCaserne,
@@ -57,8 +62,9 @@ import { formaterTaux } from '@/lib/formats'
 import { MESSAGES_COMMUNS } from '@/lib/messages'
 import { texteAPartirDu, texteDepuis } from '@/lib/textes'
 import { VERSION_APPLICATION } from '@/lib/version'
+import { ADRESSES } from '@/routes/adresses'
 
-// Profil — /profil (spécifications des écrans v1.4, section 5 ; D-056,
+// Profil — /profil (spécifications des écrans v1.6, section 5 ; D-056,
 // D-057). L'ancienne adresse /parametres y renvoie (src/App.tsx).
 //
 // - Identité : prénom, nom et caserne, modifiables ; e-mail en lecture seule.
@@ -67,6 +73,7 @@ import { VERSION_APPLICATION } from '@/lib/version'
 //   le dernier changement. L'historique reste en base pour le calcul, il n'est
 //   plus affiché.
 // - Taux d'indemnisation : tarif de base du grade actuel, aucun coefficient.
+// - Administration : carte d'accès, pour l'administrateur seulement (D-067).
 // - Compte : mot de passe, déconnexion, version de l'application.
 //
 // Le grade actuel et le tarif en vigueur viennent du moteur de calcul
@@ -84,9 +91,7 @@ export function ProfilScreen() {
   const lectures = [profil, casernes, referentiel, historique]
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4">
-      <h1 className="text-xl font-semibold">Profil</h1>
-
+    <Page titre="Profil">
       <EtatLecture
         enChargement={lectures.some((lecture) => lecture.isPending)}
         erreur={lectures.some((lecture) => lecture.isError)}
@@ -111,12 +116,16 @@ export function ProfilScreen() {
         </>
       )}
 
+      {/* Masquer la carte n'est qu'un confort : la protection est assurée par
+          la base (RLS). */}
+      {profil.data?.estAdmin && <CarteAdministration />}
+
       <Compte />
 
       <p className="text-center text-xs text-muted-foreground">
         Version {VERSION_APPLICATION}
       </p>
-    </main>
+    </Page>
   )
 }
 
@@ -137,12 +146,10 @@ function Identite({
   const valeur = (texte: string | null) => texte ?? MESSAGES_PROFIL.nonRenseigne
 
   return (
-    <Section titre="Identité">
+    <Section titre="Identité" carte>
       <MessageReussite message={reussite} />
       {profilIncomplet(profil) && (
-        <p className="rounded-md border border-destructive px-3 py-2 text-sm text-destructive">
-          {MESSAGES_PROFIL.profilIncomplet}
-        </p>
+        <Encadre type="anomalie">{MESSAGES_PROFIL.profilIncomplet}</Encadre>
       )}
 
       {enModification ? (
@@ -157,18 +164,18 @@ function Identite({
         />
       ) : (
         <>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">Prénom</dt>
-            <dd>{valeur(profil.prenom)}</dd>
+            <dd className="min-w-0 font-semibold wrap-anywhere">{valeur(profil.prenom)}</dd>
             <dt className="text-muted-foreground">Nom</dt>
-            <dd>{valeur(profil.nom)}</dd>
+            <dd className="min-w-0 font-semibold wrap-anywhere">{valeur(profil.nom)}</dd>
             <dt className="text-muted-foreground">Caserne</dt>
-            <dd className="flex flex-wrap items-center gap-2">
+            <dd className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
               {caserne ? caserne.libelle : MESSAGES_PROFIL.nonRenseigne}
               {caserne && !caserne.actif && <Badge variant="secondary">Archivée</Badge>}
             </dd>
             <dt className="text-muted-foreground">Adresse e-mail</dt>
-            <dd className="break-all">{email}</dd>
+            <dd className="min-w-0 font-semibold wrap-anywhere">{email}</dd>
           </dl>
           <Button
             variant="outline"
@@ -234,7 +241,7 @@ function FormulaireIdentite({
   }
 
   return (
-    <form onSubmit={soumettre} aria-label="Modifier mon profil" className="flex flex-col gap-3" noValidate>
+    <form onSubmit={soumettre} aria-label="Modifier mon profil" className="flex flex-col gap-4" noValidate>
       <ChampTexte
         libelle="Prénom"
         valeur={champs.prenom}
@@ -357,18 +364,16 @@ function MonGrade({
   const titreChangement = dernier ? 'Changer de grade' : 'Renseigner mon grade'
 
   return (
-    <Section titre="Mon grade">
+    <Section titre="Mon grade" carte>
       <MessageReussite message={reussite} />
 
       {actuel ? (
-        <p className="font-medium">{texteDepuis(libelle(actuel.grade_id), actuel.date_effet)}</p>
+        <p className="font-bold">{texteDepuis(libelle(actuel.grade_id), actuel.date_effet)}</p>
       ) : (
-        <p className="rounded-md border border-destructive px-3 py-2 text-sm text-destructive">
-          {MESSAGES_PROFIL.aucunGrade}
-        </p>
+        <Encadre type="anomalie">{MESSAGES_PROFIL.aucunGrade}</Encadre>
       )}
       {programmes.map((ligne) => (
-        <p key={ligne.id} className="text-sm">
+        <p key={ligne.id} className="text-sm text-secondary-foreground">
           {texteAPartirDu(libelle(ligne.grade_id), ligne.date_effet)}
         </p>
       ))}
@@ -464,11 +469,9 @@ function FormulaireGrade({
   }
 
   return (
-    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-3" noValidate>
-      <h3 className="font-medium">{titre}</h3>
-      {avertissement && (
-        <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">{avertissement}</p>
-      )}
+    <form onSubmit={soumettre} aria-label={titre} className="flex flex-col gap-4" noValidate>
+      <h3 className="font-bold">{titre}</h3>
+      {avertissement && <Encadre type="anomalie">{avertissement}</Encadre>}
       <ChampListe
         libelle="Grade"
         valeur={champs.gradeId}
@@ -507,14 +510,40 @@ function TauxIndemnisation({
 }) {
   const tarif = tauxIndemnisation(historique, tarifsBase, aujourdhui)
   return (
-    <section aria-label="Taux d’indemnisation">
-      <p>
-        Taux d’indemnisation :{' '}
-        <span className="font-semibold">
-          {tarif ? formaterTaux(tarif.montant_horaire) : MESSAGES_PROFIL.nonDisponible}
+    <Card asChild ton="menthe" taille="grande">
+      <section aria-label="Taux d’indemnisation">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold">
+          <span>Taux d’indemnisation : </span>
+          <span className="chiffres text-xl font-extrabold text-foreground">
+            {tarif ? formaterTaux(tarif.montant_horaire) : MESSAGES_PROFIL.nonDisponible}
+          </span>
+        </p>
+      </section>
+    </Card>
+  )
+}
+
+// ---- Administration ---------------------------------------------------------------
+
+/** Accès à l'administration, pour l'administrateur seulement (D-067). */
+function CarteAdministration() {
+  return (
+    <Card
+      asChild
+      taille="grande"
+      className="flex-row items-center transition-colors hover:border-input hover:bg-champ"
+    >
+      <Link to={ADRESSES.admin}>
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-md bg-peche text-peche-texte"
+        >
+          <Settings className="size-5" />
         </span>
-      </p>
-    </section>
+        <span className="titre-section flex-1">Administration</span>
+        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+      </Link>
+    </Card>
   )
 }
 
@@ -547,18 +576,20 @@ function Compte() {
   }
 
   return (
-    <Section titre="Compte">
+    <Section titre="Compte" carte>
       <MessageReussite message={reussite} />
       <MessageErreur message={erreur} />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
         <Button
           variant="outline"
           disabled={envoi || email === ''}
           onClick={() => void changerMotDePasse()}
         >
+          <KeyRound aria-hidden="true" />
           {envoi ? 'Envoi…' : 'Changer le mot de passe'}
         </Button>
         <Button variant="outline" disabled={deconnexion} onClick={() => void seDeconnecter()}>
+          <LogOut aria-hidden="true" />
           Se déconnecter
         </Button>
       </div>
