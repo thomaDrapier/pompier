@@ -183,6 +183,35 @@ l'identité du profil et les casernes :
   Une caserne rattachée à un profil ne peut pas être supprimée
   (`profiles_caserne_id_fkey`, `23503`, D-018) : il faut l'archiver.
 
+La huitième, `…_droits_tables.sql` (J4, D-062, D-063), accorde explicitement les droits
+sur les 8 tables, au lieu de compter sur les droits par défaut de Supabase, qu'une base
+récente ne donne plus :
+
+- **`authenticated`** (utilisateur connecté) : lecture, ajout, modification et
+  suppression, rien d'autre. La RLS filtre ensuite les lignes et réserve l'écriture du
+  référentiel à l'administrateur. `TRUNCATE` (vider une table entière), que la RLS ne
+  contrôle pas, est retiré ;
+- **`anon`** (visiteur non connecté) : aucun droit (D-009) ;
+- les droits sont retirés puis accordés : le résultat est le même que la base ait déjà
+  reçu les droits par défaut ou non. Ni donnée, ni policy modifiée.
+
+**Réglage local** : `auto_expose_new_tables = false` (`supabase/config.toml`, section
+`[api]`). Le Supabase local ne donne plus par défaut ni lecture ni écriture sur les
+nouvelles tables : une migration qui oublie d'accorder ses droits fait échouer
+`npm run test:rls`. Ce réglage laisse en revanche `TRUNCATE`, `REFERENCES`, `TRIGGER` et
+`MAINTAIN` aux nouvelles tables, d'où le `revoke all` ci-dessous. Après une modification
+de `config.toml`, relancer `npx supabase stop`, `npx supabase start`, puis
+`npx supabase db reset`.
+
+**Toute migration qui crée une table** contient donc :
+
+```sql
+revoke all on table public.ma_table from anon, authenticated;
+grant select, insert, update, delete on table public.ma_table to authenticated;
+alter table public.ma_table enable row level security;
+-- puis les policies de la table
+```
+
 ### Données de test (seed)
 
 `supabase/seed.sql` est joué après les migrations par `npx supabase db reset`,
@@ -276,7 +305,7 @@ de s'exécuter si l'API ou la base visée n'est pas locale (127.0.0.1 / localhos
 | Commande | Contenu |
 | --- | --- |
 | `npm run test` | Tests unitaires Vitest (`src/**/*.test.ts(x)`), dans un DOM simulé, sans Supabase. |
-| `npm run test:rls` | Sécurité de la base (`tests/rls/`) : isolation des données entre utilisateurs, référentiel en lecture seule, rôle protégé, visiteur non connecté refusé, contraintes, refus du chevauchement de deux astreintes (D-010), requêtes de l'application (`src/data/requetes.ts`), règles du référentiel (`tests/rls/referentiel.test.ts` : doublons, taux négatif, suppression d'un élément utilisé, verrou de « est une astreinte », `nature_utilisee`, historique de grades, lecture du rôle, indicateur « est une intervention »), profil et casernes (`tests/rls/profil-casernes.test.ts` : prénom, nom et caserne modifiables par l'utilisateur, rôle, statut actif et profil d'un autre protégés, casernes en lecture pour les connectés et en écriture pour l'administrateur, suppression d'une caserne rattachée refusée). Passe par l'API avec la clé publique, comme l'application. |
+| `npm run test:rls` | Sécurité de la base (`tests/rls/`) : isolation des données entre utilisateurs, référentiel en lecture seule, rôle protégé, visiteur non connecté refusé, contraintes, refus du chevauchement de deux astreintes (D-010), requêtes de l'application (`src/data/requetes.ts`), règles du référentiel (`tests/rls/referentiel.test.ts` : doublons, taux négatif, suppression d'un élément utilisé, verrou de « est une astreinte », `nature_utilisee`, historique de grades, lecture du rôle, indicateur « est une intervention »), profil et casernes (`tests/rls/profil-casernes.test.ts` : prénom, nom et caserne modifiables par l'utilisateur, rôle, statut actif et profil d'un autre protégés, casernes en lecture pour les connectés et en écriture pour l'administrateur, suppression d'une caserne rattachée refusée). Passe par l'API avec la clé publique, comme l'application. Droits sur les tables (`tests/rls/droits-tables.test.ts`, D-062) : lus dans le catalogue pour toutes les tables du schéma `public`, futures comprises (4 droits pour `authenticated`, aucun pour `anon`, RLS active). |
 | `npm run test:e2e` | Parcours Playwright (`tests/e2e/`) sur l'application buildée (`vite preview`, port 4173), en format ordinateur et smartphone (Pixel 7) : authentification, réinitialisation du mot de passe par le lien reçu dans Mailpit, liste des activités, saisie, modification et suppression ; administration (menu et accès réservé, grades, natures et code de tarif, casernes, grille de taux avec la validation « JE VALIDE », natures archivées dans la saisie) ; profil (identité et caserne, changer de grade et corriger, recalcul des montants, taux d'indemnisation, « Changer le mot de passe » vérifié dans Mailpit, ancienne adresse `/parametres`). Les coefficients étant communs à tous, le test qui en écrit utilise l'année 1850 (ordinateur) ou 1851 (smartphone), sans effet sur aucune activité, puis la nettoie. Les tests d'activités créent leurs comptes et leur attribuent le grade « Sapeur » du seed ; les tests d'administration créent leurs propres comptes administrateurs et un référentiel fictif suffixé, supprimé à la fin, et vérifient la connexion du compte `admin@example.com` : **le seed doit être présent** (`npx supabase db reset`). Première fois : `npx playwright install chromium`. Rapport : `npx playwright show-report`. |
 
 La base des tests RLS est lue dans `SUPABASE_DB_URL`, à défaut

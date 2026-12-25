@@ -104,6 +104,9 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 - Secrets et variables de la recette : au niveau du dépôt GitHub ; la clé secrète
   (`service_role`) n'est jamais utilisée ; jamais le seed sur la base de recette (D-048).
 - Aucune donnée personnelle réelle dans les exemples, jeux de test ou seeds.
+- Toute migration qui crée une table accorde explicitement les droits du rôle
+  `authenticated` (sans `TRUNCATE`), active la RLS et retire les droits du rôle `anon`
+  (D-062).
 
 ## Environnements (D-048)
 - Local (Supabase local, seed et comptes fictifs), recette (projet Supabase en ligne et

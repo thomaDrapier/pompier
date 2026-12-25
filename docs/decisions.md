@@ -812,3 +812,25 @@
   3. Seed : une seule nature d'intervention, code `INTER`, libellé « Intervention » (les natures VSAV, FPT et VRID sont retirées ; l'ordre des natures suivantes est décalé). Aucune migration : le schéma ne change pas, et la base de recette, sans seed (D-048), n'est pas concernée.
   4. Liste des activités : le filtre ne connaît plus que « Toutes » et les natures ; toute autre valeur de `?nature=`, dont `interventions`, est ignorée.
 - **Statut** : à valider (point 2 : présentation d'une anomalie dans la ligne « Interventions », non spécifiée)
+
+## D-062 — Droits explicites sur les tables
+- **Date** : 25/12/2026
+- **Origine** : projet Claude
+- **Contexte** : J4, création de la base de production. Les migrations n'accordaient pas explicitement les droits du rôle `authenticated` (utilisateur connecté) et comptaient sur les droits par défaut de Supabase. La recette les a reçus, pas la production : l'application n'y aurait eu accès à aucune table.
+- **Décision** :
+  1. Une migration accorde explicitement à `authenticated` la lecture, l'ajout, la modification et la suppression sur les 8 tables. La RLS continue de filtrer les lignes et de réserver l'écriture du référentiel à l'administrateur.
+  2. Le droit `TRUNCATE` (vider une table entière) est retiré à `authenticated` : la RLS ne le contrôle pas et l'application n'en a pas besoin. Le rôle `anon` n'a toujours aucun droit (D-009).
+  3. Le Supabase local n'accorde plus de droits par défaut aux nouvelles tables (`auto_expose_new_tables = false`), pour que les tests détectent un oubli.
+  4. Toute migration qui crée une table accorde explicitement ses droits, active la RLS et retire les droits de `anon`.
+- **Conséquences** : nouvelle migration ; `supabase/config.toml` ; test des droits dans `tests/rls/` ; cahier des charges v1.29 (sections 6.3, 7, 12.3 et 13) ; CLAUDE.md ; README. Aucun impact sur les règles métier ni sur les écrans.
+- **Statut** : intégrée au cahier des charges v1.29
+
+## D-063 — Choix techniques de D-062 (droits remis à zéro avant d'être accordés)
+- **Date** : 25/12/2026
+- **Origine** : Claude Code
+- **Contexte** : application de D-062, branche `fix/d062-droits-tables`. L'instruction prévoyait d'accorder les 4 droits et de retirer `TRUNCATE`, avec le même résultat sur la recette et sur la production. Or les anciens droits par défaut de Supabase comprennent aussi `REFERENCES`, `TRIGGER` et `MAINTAIN` : ne retirer que `TRUNCATE` les laisserait sur une base qui les a reçus. Constat en local : `auto_expose_new_tables = false` retire lecture et écriture des droits par défaut, mais laisse ces trois droits et `TRUNCATE`. Plan validé par le porteur.
+- **Décision** :
+  1. La migration retire d'abord tous les droits de `authenticated` sur les 8 tables (`revoke all`), puis accorde les 4 droits de D-062. Le résultat est identique quel que soit l'état de départ. `TRUNCATE` est retiré comme prévu ; `REFERENCES`, `TRIGGER` et `MAINTAIN`, inutiles à l'application et non contrôlés par la RLS, le sont aussi.
+  2. Le test des droits (`tests/rls/droits-tables.test.ts`) vérifie en plus que `authenticated` n'a aucun autre droit que ces 4-là, et que `anon` n'en a aucun, même accordé sur une seule colonne.
+- **Conséquences** : pour une future table, écrire `revoke all … from anon, authenticated`, puis `grant select, insert, update, delete … to authenticated`. Aucun impact sur les règles métier ni sur les écrans.
+- **Statut** : validée
