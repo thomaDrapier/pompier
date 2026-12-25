@@ -142,8 +142,17 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 - Migrations SQL versionnées dans `supabase/migrations/` ; respecter exactement les
   noms de tables et de colonnes du cahier des charges.
 - Si une information métier manque : poser une seule question à la fois.
-- Interface : fonctionnalités d'abord, composants shadcn/ui par défaut, sans travail
-  graphique ; chaque écran suit docs/specifications_ecrans.md (D-014).
+- Interface : fonctionnalités d'abord ; chaque écran suit docs/specifications_ecrans.md.
+  Design provisoire (D-067), à respecter pour tout nouvel écran :
+  - thème dans `src/index.css` ; n'utiliser que ses variables (`bg-peche`, `text-lien`,
+    `rounded-2xl`, `titre-ecran`, `montant-principal`, `chiffres`…), jamais une couleur
+    en dur dans un écran ;
+  - composants communs d'abord : `Page`, `communs.tsx`, `restitutions.tsx`,
+    `navigation.tsx`, `ui/` ; pas de mode sombre ;
+  - anomalies en ambre avec une icône (`Encadre`, `EtiquetteAnomalie`) ; rouge
+    (`destructive`) pour les erreurs et les suppressions seulement ;
+  - zones tactiles de 44 px au moins, texte de 12 px au moins, contraste de 4,5:1 au
+    moins, aucun défilement horizontal à 360 px (`tests/e2e/presentation.spec.ts`).
 
 ## Git
 - Ne jamais committer directement sur `main`. Une branche par tâche :

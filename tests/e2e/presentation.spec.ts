@@ -181,6 +181,8 @@ test('e) 360 px de large : aucun défilement horizontal, rien sous le menu, sur 
     await verifierSansDefilementHorizontal(page)
   }
 
+  // Libellé sans rapport avec les grades du seed : d'autres tests, lancés en
+  // parallèle, les cherchent par leur nom dans des listes communes.
   // Administrateur au tarif démesuré : longs montants. Une nature à taux fixe
   // sans code de tarif, au long libellé : anomalie « Taux manquant ».
   const admin = await creerCompteAdmin('e2e-presentation-360')
@@ -188,7 +190,7 @@ test('e) 360 px de large : aucun défilement horizontal, rien sous le menu, sur 
   const grade = (
     await requeteSql<{ id: string }>(
       `insert into public.grades (libelle, ordre) values ($1, 900) returning id`,
-      [`Sapeur de première classe ${suffixe}`],
+      [`Grade au très long libellé ${suffixe}`],
     )
   ).rows[0].id
   await requeteSql(
@@ -243,10 +245,10 @@ test('e) 360 px de large : aucun défilement horizontal, rien sous le menu, sur 
     ['/remuneration?vue=historique', /12 derniers mois/],
     [`/remuneration?vue=historique&mode=annee&periode=${annee}`, /Total de l’année/],
     ['/profil', /9\s876,54 €\/h/],
-    ['/admin/grades', /Sapeur de première classe/],
+    ['/admin/grades', /Grade au très long libellé/],
     ['/admin/casernes', /Caserne Alpha/],
     ['/admin/natures', /Représentation officielle/],
-    ['/admin/taux?vue=tarifs', /Sapeur de première classe/],
+    ['/admin/taux?vue=tarifs', /Grade au très long libellé/],
     [`/admin/taux?vue=tarifs&grade=${grade}`, /Date d’effet/],
     ['/admin/taux?vue=coefficients', /depuis le/],
     ['/admin/taux?vue=coefficients&code=ASTREINTE', /Date d’effet/],

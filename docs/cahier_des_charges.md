@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.31 |
+| **Version** | 1.32 |
 | **Date** | 25/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
@@ -470,7 +470,7 @@ Les montants et durées nettes sont calculés, pas stockés, afin de rester coh�
 
 Cette section donne la liste des écrans. Le détail de chaque écran fait l'objet d'un document séparé, « Spécifications des écrans ».
 
-**Niveau de finition (D-014) :** jusqu'au J5, les écrans visent la complétude fonctionnelle : composants shadcn/ui par défaut, mise en page simple, sans travail graphique spécifique ; les exigences d'ergonomie de la section 5 restent applicables. Le document « Spécifications des écrans » décrit le fonctionnement de chaque écran (contenu, champs, actions, messages, navigation), pas son apparence. Le design fera l'objet d'un projet distinct après le J5.
+**Niveau de finition (D-014, D-067) :** les écrans visent d'abord la complétude fonctionnelle. Un design provisoire, inspiré des maquettes Figma, est appliqué à tous les écrans avant la première mise en production : composants shadcn/ui adaptés à un thème commun, menu en bas de l'écran, anomalies en ambre. Il ne change ni les fonctions ni les règles de calcul ; les éléments des maquettes absents des spécifications ne sont pas développés. Les exigences d'ergonomie de la section 5 restent applicables. Le document « Spécifications des écrans » décrit le fonctionnement de chaque écran (contenu, champs, actions, messages, navigation), pas son apparence. Le design complet fera l'objet d'un projet distinct après le J5.
 
 1. Connexion / inscription.
 2. Accueil : synthèse du mois, bouton de saisie rapide.
@@ -619,3 +619,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.29 | 25/12/2026 | Intégration de la décision D-062 : droits sur les tables accordés explicitement par les migrations, `TRUNCATE` retiré aux utilisateurs connectés, aucun droit par défaut en local. Sections 6.3, 7 et 12.3 mises à jour. |
 | 1.30 | 25/12/2026 | Intégration de la décision D-064 : Claude Code réalise une instruction de bout en bout, sans plan soumis à accord. Sections 12.1 et 12.3 mises à jour. |
 | 1.31 | 25/12/2026 | Intégration de la décision D-065 : production publiée par étiquette de version, avec son Worker, sa base et ses secrets. Sections 6.3 et 12.3 mises à jour. |
+| 1.32 | 25/12/2026 | Intégration de la décision D-067 : design provisoire de tous les écrans avant la première mise en production, menu en bas de l'écran, anomalies en ambre. Section 8 mise à jour. |
