@@ -3,11 +3,10 @@
 > Point de reprise de toute nouvelle conversation (projet Claude ou Claude Code) : lire « État actuel », puis la fin du journal. « État actuel » est réécrit à chaque mise à jour ; le journal ne fait que s'allonger
 
 ## État actuel (mis à jour le 25/12/2026)
-- **En cours** : J4. Projet Supabase de production créé le 12/12/2026 ; les 7 premières migrations (`…_init_schema.sql` à `…_profil_casernes.sql`) y ont été appliquées le 25/12/2026, sans seed ; la migration de D-062 (`20261225213428_droits_tables.sql`) reste à y appliquer.
-- **Dernière étape terminée** : J4 · droits explicites sur les tables (25/12/2026, D-062, choix techniques D-063) ; cahier des charges v1.29. Recette en ligne : https://spv-recette.drapierthomas-ozanam.workers.dev.
-- **Prochaine action** : appliquer la migration de D-062 à la production (porteur, avec le projet Claude), puis poursuivre le J4.
+- **En cours** : J4. Projet Supabase de production créé le 12/12/2026 ; les 8 migrations (`…_init_schema.sql` à `20261225213428_droits_tables.sql`, D-062) y sont appliquées depuis le 25/12/2026, sans seed.
+- **Dernière étape terminée** : J4 · droits explicites sur les tables (25/12/2026, D-062, choix techniques D-063) ; méthode : autonomie de Claude Code (25/12/2026, D-064) ; cahier des charges v1.30. Recette en ligne : https://spv-recette.drapierthomas-ozanam.workers.dev.
+- **Prochaine action** : désactiver l'inscription publique en production et y créer le compte administrateur (porteur).
 - **En attente** :
-  - Production : appliquer la migration `20261225213428_droits_tables.sql` (D-062) ; le porteur s'en charge avec le projet Claude. Sans elle, l'application n'a accès à aucune table.
   - D-061 : point 2 à valider dans le projet Claude (présentation d'une anomalie dans la ligne « Interventions » de l'Accueil : « 3 (dont 1 en anomalie) · 2 h 50 », toute la ligne en rouge).
   - Référentiel de la recette : saisi le 11/12/2026 (SQL et écran d'administration), à reproduire en production au J4.
   - Filtre de D-052 à confirmer à la première fusion de documentation seule : aucune n'a eu lieu depuis l'arrivée de `paths-ignore` (ed8cd62).
@@ -21,9 +20,14 @@
   - Désactiver l'inscription publique en production (J4) : `enable_signup` est gardé actif en local, car les tests créent leurs comptes par signUp.
   - Docker Desktop (poste du porteur) ne démarrait plus : deux sockets périmés du 06/12 bloquaient le démarrage ; les dossiers `%LOCALAPPDATA%\Docker\run` et `%LOCALAPPDATA%\docker-secrets-engine` ont été renommés en `….ancien-20261208` (rien supprimé). Ils peuvent être effacés.
   - À revoir avant le J5 (D-033) : rattachement des montants d'une activité à cheval sur deux périodes et taux d'une activité qui traverse un changement de taux ou de grade ; chercher une règle du SDIS.
-- **Branches ouvertes** : aucune (fix/d062-droits-tables fusionnée dans main le 25/12/2026).
+- **Branches ouvertes** : aucune (docs/d064-autonomie fusionnée dans main le 25/12/2026).
 
 ## Journal
+
+### 25/12/2026 — Méthode : autonomie de Claude Code (D-064)
+- **Fait** : D-064 consignée, statut de D-007 complété ; cahier des charges v1.30 (12.1, 12.3, 13) ; `CLAUDE.md` mis en accord (lecture de l'avancement, accompagnement, méthode de travail, cas d'arrêt). « État actuel » : la migration de D-062 est appliquée en production (information du porteur). Documentation seule : aucun code modifié.
+- **Branche** : docs/d064-autonomie
+- **Décisions liées** : D-007, D-025, D-052, D-062, D-064
 
 ### 25/12/2026 — J4 · droits explicites sur les tables : D-062, D-063
 - **Fait** : une seule branche pour toute l'instruction (D-052). Constat : aucune migration n'accordait les droits du rôle `authenticated` ; la recette les avait reçus par défaut, pas la base de production, où l'application aurait reçu « permission denied » (42501). Base : migration `20261225213428_droits_tables.sql` sur les 8 tables (`revoke all` à `anon` et `authenticated`, puis `grant select, insert, update, delete` à `authenticated`) ; aucune policy, aucune donnée, aucun droit ajouté à `service_role`, aucune migration existante modifiée. Réglage local : `auto_expose_new_tables = false` (`supabase/config.toml`), Supabase local redémarré. Test `tests/rls/droits-tables.test.ts` (6 tests) : droits lus dans le catalogue pour toutes les tables du schéma `public`, futures comprises. Preuve : avec ce réglage et sans la migration, `npm run test:rls` échoue (6 fichiers sur 6, « permission denied ») ; avec elle, il réussit, sans modification des tests existants. Migration essayée à partir de quatre états de départ (tous les droits, aucun, `TRUNCATE` et autres droits résiduels seuls, droits aussi donnés à `anon`) : droits obtenus identiques. Documentation : D-062 recopiée, D-063 (choix techniques, origine Claude Code), cahier des charges v1.29 (6.3, 7, 12.3, 13), `CLAUDE.md`, README. Contrôles : `npm run lint` (2 avertissements préexistants de shadcn/ui), `npm run build`, `npm run test` (529), `npx supabase db reset` puis `npm run test:rls` (117), `npm run test:e2e` (114) : sans erreur ; `src/types/database.ts` régénéré, sans différence. Rien n'a été appliqué à la production.
