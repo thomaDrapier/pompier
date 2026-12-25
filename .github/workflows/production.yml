@@ -1,0 +1,120 @@
+# Publication de la production (D-065) : uniquement par une étiquette de version
+# (vX.Y.Z ou vX.Y.Z-beta.N) posée par le porteur sur un commit de main, après
+# vérification sur la recette. Jamais par une fusion dans main, jamais à la main
+# depuis l'onglet Actions. Claude Code ne pose jamais d'étiquette de version.
+#
+#   1. job « etiquette » : refuse une étiquette dont le commit n'est pas dans main ou
+#      qui ne correspond pas à la version de package.json ;
+#   2. job « controles » (controles.yml, commun avec la recette) : contrôles de D-025,
+#      sans aucun secret ;
+#   3. job « deploiement », seulement si « controles » réussit : vérification de la
+#      cible, migrations (jamais le seed), compilation, publication sur Cloudflare.
+# Un échec arrête la chaîne : la version précédente reste en ligne. Une migration
+# déjà appliquée n'est pas annulée.
+#
+# La production a sa base, son Worker et ses propres secrets (PROD_…). Garde-fous
+# vérifiés par tests/ci/production.test.ts ; gardes exécutées ici :
+# scripts/ci/gardes-production.ts. Procédure : README, « Environnement de production ».
+
+name: Production
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Une seule publication à la fois ; celle en cours n'est jamais annulée (elle pourrait
+# être en train d'appliquer une migration).
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+# Le jeton GitHub fourni au workflow ne peut que lire le dépôt.
+permissions:
+  contents: read
+
+jobs:
+  etiquette:
+    name: etiquette
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Récupérer le dépôt et tout son historique
+        # L'historique de main est nécessaire pour vérifier que le commit y figure.
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Installer Node.js (LTS)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Vérifier l'étiquette
+        run: node scripts/ci/gardes-production.ts etiquette
+
+  controles:
+    name: controles
+    needs: etiquette
+    # Contrôles communs à la recette et à la production (D-066). Aucun secret ni
+    # variable du dépôt ne leur est transmis.
+    uses: ./.github/workflows/controles.yml
+
+  deploiement:
+    name: deploiement
+    needs: controles
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js (LTS)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Vérifier la cible
+        # Avant toute écriture : aucune valeur vide, ni la référence ni l'adresse de la
+        # recette, une adresse qui correspond à la référence, une clé publique.
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROD_SUPABASE_PROJECT_REF: ${{ secrets.PROD_SUPABASE_PROJECT_REF }}
+          PROD_SUPABASE_DB_PASSWORD: ${{ secrets.PROD_SUPABASE_DB_PASSWORD }}
+          PROD_VITE_SUPABASE_URL: ${{ vars.PROD_VITE_SUPABASE_URL }}
+          PROD_VITE_SUPABASE_ANON_KEY: ${{ vars.PROD_VITE_SUPABASE_ANON_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/ci/gardes-production.ts cible
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lier le projet Supabase de production
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROD_SUPABASE_PROJECT_REF: ${{ secrets.PROD_SUPABASE_PROJECT_REF }}
+        run: npx supabase link --project-ref "$PROD_SUPABASE_PROJECT_REF" --yes
+
+      - name: Appliquer les migrations à la base de production
+        # Uniquement les nouvelles migrations : jamais le seed, jamais de remise à zéro.
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROD_SUPABASE_DB_PASSWORD: ${{ secrets.PROD_SUPABASE_DB_PASSWORD }}
+        run: npx supabase db push --remote --password "$PROD_SUPABASE_DB_PASSWORD" --yes
+
+      - name: Compiler l'interface pour la production
+        # Adresse et clé PUBLIQUE de la production (variables du dépôt, pas des secrets),
+        # sous les noms attendus par l'application : elles sont incluses dans les
+        # fichiers servis au navigateur.
+        env:
+          VITE_SUPABASE_URL: ${{ vars.PROD_VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.PROD_VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
+
+      - name: Publier sur Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config wrangler.production.jsonc

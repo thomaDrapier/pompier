@@ -24,8 +24,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    // tests/ci/ : contrôle du workflow de recette et de la configuration Cloudflare
-    // (D-048), sans navigateur ni Supabase.
+    // tests/ci/ : contrôle des workflows de publication et de la configuration Cloudflare
+    // (D-048, D-065), sans navigateur ni Supabase.
     include: ['src/**/*.test.{ts,tsx}', 'tests/ci/**/*.test.ts'],
     exclude: ['tests/e2e/**', 'tests/rls/**', 'node_modules/**', 'dist/**'],
     setupFiles: ['./src/test/setup.ts'],

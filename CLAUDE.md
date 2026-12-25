@@ -102,22 +102,31 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 - La clé secret / `service_role` de Supabase n'est JAMAIS côté client.
 - Seules `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (qui contient la clé
   publishable) vont dans `.env.local` (non versionné).
-- Secrets et variables de la recette : au niveau du dépôt GitHub ; la clé secrète
-  (`service_role`) n'est jamais utilisée ; jamais le seed sur la base de recette (D-048).
+- Secrets et variables de la recette et de la production : au niveau du dépôt GitHub,
+  sous des noms distincts (`PROD_…` pour la production, D-065) ; la clé secrète
+  (`service_role`) n'est jamais utilisée ; jamais le seed sur une base en ligne, recette
+  ou production (D-048, D-065).
 - Aucune donnée personnelle réelle dans les exemples, jeux de test ou seeds.
 - Toute migration qui crée une table accorde explicitement les droits du rôle
   `authenticated` (sans `TRUNCATE`), active la RLS et retire les droits du rôle `anon`
   (D-062).
 
-## Environnements (D-048)
+## Environnements (D-048, D-065)
 - Local (Supabase local, seed et comptes fictifs), recette (projet Supabase en ligne et
-  Cloudflare, données fictives, aucun seed) et production (créée au J4).
+  Cloudflare, données fictives, aucun seed) et production (projet Supabase et Worker
+  `spv-production` séparés, données réelles, aucun seed).
 - Chaîne `.github/workflows/recette.yml` à chaque mise à jour de `main` : contrôles de
   D-025 contre un Supabase local, puis seulement s'ils réussissent, migrations de la
   base de recette et publication sur Cloudflare. Une mise à jour qui ne touche que de
   la documentation (`docs/**`, `*.md`) ne la déclenche pas (D-052).
-- Toute modification du workflow, de `wrangler.jsonc`, de `public/_headers` ou des
-  secrets met à jour `docs/architecture-recette.html`.
+- Chaîne `.github/workflows/production.yml` : uniquement sur une étiquette de version
+  `v*` posée par le porteur sur un commit de `main` (D-065). Mêmes contrôles que la
+  recette (`controles.yml`, commun aux deux), puis vérification de la cible
+  (`scripts/ci/gardes-production.ts`), migrations et publication.
+- Toute modification de `recette.yml`, de `controles.yml`, de `wrangler.jsonc`, de
+  `public/_headers` ou des secrets de la recette met à jour
+  `docs/architecture-recette.html` ; toute modification de `production.yml`, de
+  `wrangler.production.jsonc` ou des secrets de la production met à jour le README.
 
 ## Méthode de travail
 - Suivre les jalons J0 à J5 dans l'ordre ; au J1, moteur de calcul et tests AVANT l'interface.
@@ -152,6 +161,10 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
   rendu court. Après une fusion qui touche `CLAUDE.md` ou `docs/`, rappeler au
   porteur de cliquer sur « Sync now » dans le projet Claude.
 - `docs/avancement.md` est toujours mis à jour dans la branche de la tâche qu'il décrit.
+- Ne JAMAIS créer ni pousser d'étiquette de version (`v*`) : c'est le geste du porteur,
+  et elle publie la production (D-065). Changer de version :
+  `npm version X.Y.Z --no-git-tag-version` (sans cette option, npm crée l'étiquette),
+  dans la branche de la tâche.
 
 ## Style
 - Réponses en français, concises.
@@ -162,6 +175,7 @@ date-fns (fuseau Europe/Paris) · Vitest (unitaires) · Playwright (parcours).
 - `src/` : application React
 - `supabase/migrations/` : migrations SQL
 - `tests/e2e/` : tests Playwright
+- `tests/ci/`, `scripts/ci/` : garde-fous et gardes des workflows de publication
 - `docs/` : cahier des charges, journal des décisions, avancement, spécifications des écrans
 - `docs/archives/` : anciennes versions figées (PDF)
 

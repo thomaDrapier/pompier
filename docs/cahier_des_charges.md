@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.30 |
+| **Version** | 1.31 |
 | **Date** | 25/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
@@ -352,8 +352,9 @@ flowchart TB
 - **Environnements (D-048) :**
   - local : poste de développement, Supabase local, seed et comptes fictifs ;
   - recette : projet Supabase en ligne `svp-recette-project`, données fictives saisies à la main, aucun seed ; inscription publique désactivée, comptes de test créés par le porteur ; interface publiée sur Cloudflare ;
-  - production : créée au J4, séparée de la recette.
-- **Chaîne GitHub Actions (D-048) :** à chaque mise à jour de `main`, sauf si elle ne touche que de la documentation (`docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`, D-052 ; lancement manuel toujours possible) : 1) contrôles de D-025 (lint, build, tests unitaires, tests RLS et de parcours contre un Supabase local lancé dans le job) ; 2) seulement s'ils réussissent, application des migrations à la base de recette (`supabase db push`, jamais le seed) ; 3) compilation de l'interface avec l'adresse et la clé publique de la recette, puis publication sur Cloudflare. Un échec arrête la chaîne : rien n'est publié. L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre les tests). Secrets et variables sont stockés au niveau du dépôt GitHub ; la clé secrète (`service_role`) n'est jamais utilisée. Le téléphone reçoit la nouvelle version par le service worker (mode `autoUpdate`). La page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
+  - production : séparée de la recette (D-065) : projet Supabase en ligne propre, données réelles, aucun seed, inscription publique désactivée ; interface publiée sur Cloudflare (Worker `spv-production`), à une adresse provisoire en `workers.dev` en attendant la décision sur le nom de domaine.
+- **Chaîne de recette, GitHub Actions (D-048) :** à chaque mise à jour de `main`, sauf si elle ne touche que de la documentation (`docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`, D-052 ; lancement manuel toujours possible) : 1) contrôles de D-025 (lint, build, tests unitaires, tests RLS et de parcours contre un Supabase local lancé dans le job) ; 2) seulement s'ils réussissent, application des migrations à la base de recette (`supabase db push`, jamais le seed) ; 3) compilation de l'interface avec l'adresse et la clé publique de la recette, puis publication sur Cloudflare. Un échec arrête la chaîne : rien n'est publié. L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre les tests). Secrets et variables sont stockés au niveau du dépôt GitHub ; la clé secrète (`service_role`) n'est jamais utilisée. Le téléphone reçoit la nouvelle version par le service worker (mode `autoUpdate`). La page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
+- **Chaîne de production, GitHub Actions (D-065) :** la production n'est publiée que par une étiquette de version `vX.Y.Z` (ou `vX.Y.Z-beta.N`) posée par le porteur sur un commit de `main`, après vérification sur la recette ; une fusion dans `main` ne publie que la recette, et le lancement manuel n'existe pas. 1) L'étiquette est refusée si son commit n'est pas dans `main` ou si elle ne correspond pas à la version de `package.json`, affichée dans le Profil ; 2) les contrôles de D-025, communs avec la recette, sont rejoués ; 3) seulement s'ils réussissent, la cible est vérifiée (aucune valeur vide, jamais la recette), les migrations sont appliquées à la base de production (jamais le seed), puis l'interface est compilée et publiée. Une publication en cours n'est jamais annulée par une autre. La production a ses propres secrets et variables, aux noms distincts de ceux de la recette (`PROD_…`). Le retour à une version précédente de l'interface n'annule pas les migrations (procédure dans le README).
 
 **Structure du dépôt :**
 
@@ -571,6 +572,7 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 - Développer par jalons, dans l'ordre J0 à J5. Le jalon 0 ne comporte aucune interface métier ; le jalon 1 commence par le moteur de calcul et ses tests, avant tout écran de saisie.
 - Ne jamais committer directement sur `main` : une branche par tâche (`feat/…`, `fix/…`, `docs/…`), fusionnée dans `main` par Claude Code, après réussite des contrôles pour le code (D-025). Une instruction du projet Claude se réalise dans une seule branche, qui regroupe documentation et code et qui est fusionnée une seule fois dans `main` (D-052).
 - Le workflow « Recette » ne se déclenche pas quand une mise à jour de `main` ne touche que de la documentation (`docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`) ; toute autre modification le déclenche ; le lancement manuel reste possible (D-052).
+- La production est publiée uniquement par une étiquette de version posée par le porteur, D-065.
 - Toute tâche se termine par la mise à jour de `docs/avancement.md` (« État actuel » réécrit, entrée ajoutée au journal). Ce fichier est mis à jour dans la branche de la tâche qu'il décrit, afin que `main` reflète toujours exactement ce qui a été fusionné.
 - Une instruction transmise par le porteur vaut accord : Claude Code la réalise de bout en bout sans présenter de plan pour accord, et ne s'arrête que dans les cas prévus par D-064.
 - Fournir du code complet (jamais de « ... »), le chemin de chaque fichier et la façon de le tester.
@@ -616,3 +618,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.28 | 11/12/2026 | Intégration des décisions D-059 (durée réelle des interventions sur l'Accueil) et D-060 (une seule nature d'intervention, suppression du filtre « Interventions »). Coefficient ASTREINTE de 0,09 confirmé par le porteur. Sections 3.3, 3.6, 3.8, 8 et 11 mises à jour. |
 | 1.29 | 25/12/2026 | Intégration de la décision D-062 : droits sur les tables accordés explicitement par les migrations, `TRUNCATE` retiré aux utilisateurs connectés, aucun droit par défaut en local. Sections 6.3, 7 et 12.3 mises à jour. |
 | 1.30 | 25/12/2026 | Intégration de la décision D-064 : Claude Code réalise une instruction de bout en bout, sans plan soumis à accord. Sections 12.1 et 12.3 mises à jour. |
+| 1.31 | 25/12/2026 | Intégration de la décision D-065 : production publiée par étiquette de version, avec son Worker, sa base et ses secrets. Sections 6.3 et 12.3 mises à jour. |

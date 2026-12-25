@@ -1,6 +1,7 @@
 // @vitest-environment node
-// Contrôle du workflow de recette lui-même (D-048), exécuté par « npm run test »
-// et donc par le job « controles » avant tout déploiement.
+// Contrôle du workflow de recette (D-048) et des contrôles communs à la recette et à
+// la production (D-066), exécuté par « npm run test » et donc par le job
+// « controles » avant tout déploiement. Production : production.test.ts.
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -9,6 +10,7 @@ import {
   declenchePush,
   motifVersRegExp,
   verifierConfiguration,
+  verifierControles,
   verifierWorkflow,
 } from './verifier-workflow.ts'
 
@@ -16,6 +18,7 @@ import {
 const lire = (chemin: string) =>
   readFileSync(resolve(process.cwd(), chemin), 'utf8').replace(/\r\n/g, '\n')
 const WORKFLOW = lire('.github/workflows/recette.yml')
+const CONTROLES = lire('.github/workflows/controles.yml')
 
 describe('workflow de recette (.github/workflows/recette.yml)', () => {
   it('respecte les garde-fous', () => {
@@ -25,6 +28,31 @@ describe('workflow de recette (.github/workflows/recette.yml)', () => {
   it('applique les migrations au projet de recette sans le seed', () => {
     expect(WORKFLOW).toMatch(/supabase db push --remote/)
     expect(WORKFLOW).toMatch(/wrangler deploy/)
+  })
+
+  it('vérifie l’empreinte du projet de recette avant d’écrire (D-066)', () => {
+    const garde = WORKFLOW.indexOf('gardes-production.ts recette')
+    expect(garde).toBeGreaterThan(0)
+    expect(garde).toBeLessThan(WORKFLOW.indexOf('npx supabase link'))
+  })
+})
+
+describe('contrôles communs (.github/workflows/controles.yml, D-066)', () => {
+  it('exécutent tous les contrôles de D-025, sans secret ni service distant', () => {
+    expect(verifierControles(CONTROLES)).toEqual([])
+  })
+
+  it.each([
+    ['un secret', '          node-version: 24', '          node-version: ${{ secrets.CLOUDFLARE_API_TOKEN }}', /secret/],
+    ['une variable du dépôt', '          node-version: 24', '          node-version: ${{ vars.VITE_SUPABASE_URL }}', /variable/],
+    ['un contrôle retiré', 'run: npm run test:rls', 'run: echo', /npm run test:rls/],
+    ['un « db reset » distant', 'run: npx supabase db reset', 'run: npx supabase db reset --remote', /distant/],
+    ['un échec ignoré', 'run: npm run test:e2e', 'run: npm run test:e2e\n        continue-on-error: true', /ignoré/],
+    ['un autre déclenchement', '  workflow_call:', '  workflow_call:\n  workflow_dispatch:', /workflow_call/],
+  ])('verifierControles détecte %s', (_cas, avant, apres, attendu) => {
+    const modifie = CONTROLES.replace(avant, apres)
+    expect(modifie).not.toBe(CONTROLES)
+    expect(verifierControles(modifie).join()).toMatch(attendu)
   })
 })
 
@@ -55,6 +83,9 @@ describe('déclenchement du workflow de recette (D-052)', () => {
     ['supabase/migrations/20261208120000_verrou_mode_calcul.sql'],
     ['supabase/config.toml'],
     ['.github/workflows/recette.yml'],
+    ['.github/workflows/controles.yml'],
+    ['.github/workflows/production.yml'],
+    ['scripts/ci/gardes-production.ts'],
     ['package.json'],
     ['wrangler.jsonc'],
     ['public/_headers'],
@@ -111,7 +142,7 @@ describe('verifierWorkflow détecte', () => {
       'run: npx supabase db reset --remote\n\n      - name: Publier',
     )
     expect(modifie).not.toBe(base)
-    expect(verifierWorkflow(modifie).join()).toMatch(/remise à zéro|hors du job/)
+    expect(verifierWorkflow(modifie).join()).toMatch(/remise à zéro/)
   })
 
   it('un « db reset » dans le job de déploiement, même sans option', () => {
@@ -120,7 +151,7 @@ describe('verifierWorkflow détecte', () => {
       'run: npx supabase db reset\n\n      - name: Publier',
     )
     expect(modifie).not.toBe(base)
-    expect(verifierWorkflow(modifie).join()).toMatch(/hors du job/)
+    expect(verifierWorkflow(modifie).join()).toMatch(/remise à zéro/)
   })
 
   it('une valeur de clé en clair', () => {
@@ -138,10 +169,29 @@ describe('verifierWorkflow détecte', () => {
 
   it('un secret donné au job « controles »', () => {
     const modifie = base.replace(
-      'run: npx supabase db reset',
-      'run: npx supabase db reset\n        env:\n          JETON: ${{ secrets.CLOUDFLARE_API_TOKEN }}',
+      '    uses: ./.github/workflows/controles.yml\n',
+      '    uses: ./.github/workflows/controles.yml\n    secrets: inherit\n',
     )
+    expect(modifie).not.toBe(base)
     expect(verifierWorkflow(modifie).join()).toMatch(/controles.*reçoit/)
+  })
+
+  it('des contrôles qui ne sont pas les contrôles communs', () => {
+    const modifie = base.replace('controles.yml\n', 'autres.yml\n')
+    expect(modifie).not.toBe(base)
+    expect(verifierWorkflow(modifie).join()).toMatch(/doit appeler/)
+  })
+
+  it('un secret de la production', () => {
+    const modifie = base.replaceAll('secrets.SUPABASE_DB_PASSWORD', 'secrets.PROD_SUPABASE_DB_PASSWORD')
+    expect(modifie).not.toBe(base)
+    expect(verifierWorkflow(modifie).join()).toMatch(/non autorisée : secrets\.PROD_/)
+  })
+
+  it('un déclenchement par étiquette', () => {
+    const modifie = base.replace('    branches: [main]\n', "    branches: [main]\n    tags: ['v*']\n")
+    expect(modifie).not.toBe(base)
+    expect(verifierWorkflow(modifie).join()).toMatch(/étiquette/)
   })
 
   it('un déploiement qui n’attend pas les contrôles', () => {
