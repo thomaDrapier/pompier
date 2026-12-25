@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.32 |
-| **Date** | 25/12/2026 |
+| **Version** | 1.33 |
+| **Date** | 26/12/2026 |
 | **Statut** | Brouillon à valider |
 | **Statut du porteur** | Sapeur-pompier volontaire (SPV) |
 | **Destinataire** | Projet de développement (projet Claude et Claude Code) |
@@ -351,7 +351,7 @@ flowchart TB
 - **Dépôt :** l'application est à la racine du dépôt Git `pompier`, sans sous-dossier ni dépôt imbriqué.
 - **Environnements (D-048) :**
   - local : poste de développement, Supabase local, seed et comptes fictifs ;
-  - recette : projet Supabase en ligne `svp-recette-project`, données fictives saisies à la main, aucun seed ; inscription publique désactivée, comptes de test créés par le porteur ; interface publiée sur Cloudflare ;
+  - recette : projet Supabase en ligne `svp-recette-project`, données fictives saisies à la main, et données réelles du seul porteur pendant l'essai (D-069), aucun seed ; inscription publique désactivée, comptes de test créés par le porteur ; interface publiée sur Cloudflare ;
   - production : séparée de la recette (D-065) : projet Supabase en ligne propre, données réelles, aucun seed, inscription publique désactivée ; interface publiée sur Cloudflare (Worker `spv-production`), à une adresse provisoire en `workers.dev` en attendant la décision sur le nom de domaine.
 - **Chaîne de recette, GitHub Actions (D-048) :** à chaque mise à jour de `main`, sauf si elle ne touche que de la documentation (`docs/**`, `CLAUDE.md`, `README.md` et les autres fichiers `*.md`, D-052 ; lancement manuel toujours possible) : 1) contrôles de D-025 (lint, build, tests unitaires, tests RLS et de parcours contre un Supabase local lancé dans le job) ; 2) seulement s'ils réussissent, application des migrations à la base de recette (`supabase db push`, jamais le seed) ; 3) compilation de l'interface avec l'adresse et la clé publique de la recette, puis publication sur Cloudflare. Un échec arrête la chaîne : rien n'est publié. L'intégration Git de Cloudflare n'est pas utilisée (elle publierait sans attendre les tests). Secrets et variables sont stockés au niveau du dépôt GitHub ; la clé secrète (`service_role`) n'est jamais utilisée. Le téléphone reçoit la nouvelle version par le service worker (mode `autoUpdate`). La page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
 - **Chaîne de production, GitHub Actions (D-065) :** la production n'est publiée que par une étiquette de version `vX.Y.Z` (ou `vX.Y.Z-beta.N`) posée par le porteur sur un commit de `main`, après vérification sur la recette ; une fusion dans `main` ne publie que la recette, et le lancement manuel n'existe pas. 1) L'étiquette est refusée si son commit n'est pas dans `main` ou si elle ne correspond pas à la version de `package.json`, affichée dans le Profil ; 2) les contrôles de D-025, communs avec la recette, sont rejoués ; 3) seulement s'ils réussissent, la cible est vérifiée (aucune valeur vide, jamais la recette), les migrations sont appliquées à la base de production (jamais le seed), puis l'interface est compilée et publiée. Une publication en cours n'est jamais annulée par une autre. La production a ses propres secrets et variables, aux noms distincts de ceux de la recette (`PROD_…`). Le retour à une version précédente de l'interface n'annule pas les migrations (procédure dans le README).
@@ -528,7 +528,7 @@ flowchart LR
    - **2.2 Administration :** écrans de gestion des grades, des natures et de la grille de taux à dates d'effet, avec historique ; accès réservé à l'administrateur.
    - **2.3 Paramètres :** grade actuel et historique des grades, saisis par l'utilisateur ; consultation en lecture seule des taux de son grade.
 4. **Jalon 3 – Restitutions :** synthèses par semaine, historique mensuel, graphiques.
-5. **Jalon 4 – Mise en production :** déploiement sur l'offre gratuite Supabase, sauvegardes planifiées et test de restauration, politique de confidentialité. L'hébergeur (Cloudflare), l'intégration continue et le déploiement automatique sont déjà en place pour la recette (D-048) ; l'environnement de production reste à créer, séparé de la recette.
+5. **Jalon 4 – Mise en production :** déploiement sur l'offre gratuite Supabase, sauvegardes planifiées et test de restauration, politique de confidentialité. L'hébergeur (Cloudflare), l'intégration continue et le déploiement automatique sont déjà en place pour la recette (D-048) ; l'environnement de production est prêt, séparé de la recette (D-065). La première publication est précédée d'un essai d'un mois par le porteur en recette, puis d'autres cycles de retours et d'ajustements (D-069).
 6. **Jalon 5 – Ouverture aux collègues :** gestion des utilisateurs (création, désactivation, rôle ; reportée du J2, D-017), validation des isolations de données, retours d'usage, puis améliorations de la section 4.
 
 ## 11. Points ouverts à valider
@@ -620,3 +620,4 @@ En fin de séance dans le projet Claude, si la discussion a avancé sans produir
 | 1.30 | 25/12/2026 | Intégration de la décision D-064 : Claude Code réalise une instruction de bout en bout, sans plan soumis à accord. Sections 12.1 et 12.3 mises à jour. |
 | 1.31 | 25/12/2026 | Intégration de la décision D-065 : production publiée par étiquette de version, avec son Worker, sa base et ses secrets. Sections 6.3 et 12.3 mises à jour. |
 | 1.32 | 25/12/2026 | Intégration de la décision D-067 : design provisoire de tous les écrans avant la première mise en production, menu en bas de l'écran, anomalies en ambre. Section 8 mise à jour. |
+| 1.33 | 26/12/2026 | Intégration de la décision D-069 : essai du porteur en recette et cycles de retours avant la première publication en production. Sections 6.3 et 10 mises à jour. |

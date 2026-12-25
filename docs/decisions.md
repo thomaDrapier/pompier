@@ -641,7 +641,7 @@
   - Mise à jour sur le téléphone par le service worker existant (mode `autoUpdate`) ; `index.html` et le service worker ne sont jamais mis en cache durablement par l'hébergeur.
   - Une page interactive `docs/architecture-recette.html` documente les liens entre GitHub, Cloudflare, Supabase et le téléphone, les requêtes et les secrets (noms seulement).
 - **Conséquences** : workflow GitHub Actions, configuration Cloudflare, en-têtes de cache, README et page d'architecture ; avance une partie du J4 (hébergeur, intégration continue) ; cahier des charges v1.25 (sections 6, 6.3, 10, 11 et 13).
-- **Statut** : intégrée au cahier des charges v1.25
+- **Statut** : intégrée au cahier des charges v1.25 ; modifiée par D-069 (données réelles du porteur admises en recette pendant l'essai)
 
 ## D-049 — Choix techniques de l'environnement de recette
 - **Date** : 08/12/2026
@@ -901,3 +901,17 @@
   6. Graphique : deux des trois couleurs demandées ont moins de 3:1 de contraste avec le blanc et se distinguent mal pour certains daltoniens. La séparation blanche entre les segments, la légende et le tableau portent la même information.
 - **Conséquences** : `src/index.css`, `src/components/`, `src/features/`, `src/routes/gardes.tsx`, `src/hooks/useDeconnexion.ts`, `src/features/auth/`, `index.html`, `vite.config.ts`, `public/` (icônes), `tests/e2e/presentation.spec.ts`. Aucun impact métier.
 - **Statut** : validée
+
+## D-069 — Essai du porteur en recette avant la première publication en production
+- **Date** : 26/12/2026
+- **Origine** : projet Claude
+- **Contexte** : J4. La production est prête (D-065) et le design provisoire est en recette (D-067). Le porteur veut éprouver l'application à l'usage avant de la publier.
+- **Décision** :
+  1. Le porteur utilise l'application en recette pendant un mois environ, du 26/12/2026 à fin janvier 2027, et recueille son propre avis d'utilisateur. La suite du J4 est suspendue pendant ce temps.
+  2. Il transmet ses retours au projet Claude, qui les trie (anomalie, amélioration, nouvelle fonction), fait trancher les règles métier et prépare les instructions pour Claude Code.
+  3. Les ajustements sont publiés en recette, puis éprouvés à leur tour. Plusieurs cycles d'essai, de retours et d'ajustements sont prévus.
+  4. La première publication en production attend la fin de ces cycles, sur décision explicite du porteur. La validation du design (D-067, point 5) se fait au cours de l'essai.
+  5. Une anomalie grave (montant ou durée faux, perte de données, connexion impossible) est corrigée sans attendre la fin de l'essai.
+  6. Pendant l'essai, le porteur peut saisir en recette ses propres activités réelles. Aucune donnée réelle d'une autre personne n'y est saisie, note comprise.
+- **Conséquences** : complète D-065 et D-067 ; modifie D-048 (données de la recette) ; cahier des charges v1.33 (sections 6.3, 10 et 13) ; CLAUDE.md. Aucun impact sur le code.
+- **Statut** : intégrée au cahier des charges v1.33
